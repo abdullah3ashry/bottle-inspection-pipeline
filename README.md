@@ -17,8 +17,11 @@ bottle-inspection-pipeline/
 │   ├── sample_images/                # 60 COCO val2017 bottle images (interim dataset)
 │   └── sample_labels.json            # Ground-truth xyxy boxes (YOLO class_id=39)
 ├── docs/
-│   ├── BENCHMARK_CALIBRATION_DOC.md  # Calibration sources & methodology
-│   └── DECISION_LOG.md               # Architectural & interface decisions
+│   ├── BENCHMARK_CALIBRATION_DOC.md         # Calibration sources & methodology
+│   ├── DECISION_LOG.md                      # Architectural & interface decisions
+│   ├── PROJECT_DECISIONS_AND_EXPLANATIONS.md # Plain-English architecture & thesis guide
+│   ├── TEAM_MEMBER_PLAYBOOKS.md             # Step-by-step weekly tasks per member
+│   └── TEAM_ROLES_AND_CONTRIBUTIONS.md      # Role rationale & dependency map
 ├── models/                           # cap_best.pt (yolov8s), cap_fp32.onnx, cap_int8.onnx
 ├── vision/
 │   ├── __init__.py
@@ -34,8 +37,10 @@ bottle-inspection-pipeline/
 │   ├── config3_pipelined.py          # 3-stage bounded-queue pipeline
 │   └── config4_async_opt.py          # Async double-buffered + multi-worker CPU
 ├── simulator/
+│   ├── __init__.py
 │   └── architecture_sim.py           # Deterministic SimPy discrete-event model
 ├── benchmarks/
+│   ├── __init__.py
 │   ├── metrics_logger.py             # Per-frame timing, RSS memory & utilization
 │   ├── run_experiments.py            # Automated multi-platform experiment runner
 │   └── plot_results.py               # Publication-ready figure generator
@@ -101,6 +106,7 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
   def decide(detections: list[dict]) -> str:
   ```
   * **Returns:** `"CAP_OK"` if a valid target detection is present (`class_id == 39` for COCO `"bottle"` on the interim `yolov8s` surrogate, or the cap class ID once the custom cap-detection `.pt` model is swapped in), otherwise `"NO_CAP_DEFECT"`.
+  * **Negative-Case Testing Note:** All 60 COCO images in `data/sample_images/` contain bottles and will return `"CAP_OK"`. Test `"NO_CAP_DEFECT"` locally with a blank or non-bottle image to verify both decision branches.
 
 ### 2. Accelerator Adapter (`vision/base_accelerator.py`)
 
