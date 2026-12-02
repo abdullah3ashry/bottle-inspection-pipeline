@@ -11,7 +11,7 @@ class MetricsLogger:
     def log_frame(
         self,
         frame_id: int,
-        t_acq: float,
+        t_acq_start: float,
         t_pre_start: float,
         t_pre_end: float,
         t_xfer_ms: float,
@@ -24,6 +24,6 @@ class MetricsLogger:
         """Record timing and inspection decision for a single processed frame."""
         raise NotImplementedError("TODO (Member 5): Implement per-frame logging.")
 
-    def export(self) -> None:
+    def save(self) -> None:
         """Export raw per-frame CSV and summary metrics JSON."""
         raise NotImplementedError("TODO (Member 5): Implement CSV/JSON export.")

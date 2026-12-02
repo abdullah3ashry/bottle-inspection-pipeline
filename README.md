@@ -14,11 +14,12 @@ bottle-inspection-pipeline/
 ├── config/
 │   └── hardware_profiles.json        # Calibrated latency & power profiles
 ├── data/
-│   └── sample_images/                # 50-100 existing can/cap test images
+│   ├── sample_images/                # 60 COCO val2017 bottle images (interim dataset)
+│   └── sample_labels.json            # Ground-truth xyxy boxes (YOLO class_id=39)
 ├── docs/
 │   ├── BENCHMARK_CALIBRATION_DOC.md  # Calibration sources & methodology
 │   └── DECISION_LOG.md               # Architectural & interface decisions
-├── models/                           # cap_best.pt, cap_fp32.onnx, cap_int8.onnx
+├── models/                           # cap_best.pt (yolov8s), cap_fp32.onnx, cap_int8.onnx
 ├── vision/
 │   ├── __init__.py
 │   ├── preprocess.py                 # Letterbox resize & normalization
@@ -46,13 +47,14 @@ bottle-inspection-pipeline/
 
 ## Quickstart Setup (All Team Members)
 
-1. Install **Python 3.10+**, **Git**, and **VS Code** (with the Microsoft **Python** extension).
+1. Install **Python 3.11 or 3.12** (avoid 3.13+/3.15 for prebuilt wheel compatibility), **Git**, and **VS Code** (with the Microsoft **Python** extension).
 2. Create and activate a virtual environment:
    ```bash
-   python -m venv .venv
-   # Windows PowerShell:
+   # Windows PowerShell (explicitly using Python 3.12):
+   py -3.12 -m venv .venv
    .venv\Scripts\Activate.ps1
    # macOS / Linux / WSL:
+   python3.12 -m venv .venv
    source .venv/bin/activate
    ```
 3. Install dependencies:
@@ -87,7 +89,7 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
       iou_thresh: float = 0.45,
   ) -> list[dict]:
   ```
-  * **Input:** `raw_output` (`(1, 4 + num_classes, 8400)`), `ratio` (`float`), `pad` (`tuple[int, int]`).
+  * **Input:** `raw_output` (`(1, 4 + num_classes, 8400)` — currently `(1, 84, 8400)` for the interim `yolov8s` COCO surrogate), `ratio` (`float`), `pad` (`tuple[int, int]`).
   * **Behavior:** Transpose to `(8400, 4 + num_classes)`, filter by `conf_thresh`, convert `[cx, cy, w, h]` to `[x1, y1, x2, y2]`, run `cv2.dnn.NMSBoxes`, and rescale coordinates using `ratio` and `pad`.
   * **Returns:** List of detection dicts:
     ```python
@@ -98,7 +100,7 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
   ```python
   def decide(detections: list[dict]) -> str:
   ```
-  * **Returns:** `"CAP_OK"` if a cap detection is present, otherwise `"NO_CAP_DEFECT"`.
+  * **Returns:** `"CAP_OK"` if a valid target detection is present (`class_id == 39` for COCO `"bottle"` on the interim `yolov8s` surrogate, or the cap class ID once the custom cap-detection `.pt` model is swapped in), otherwise `"NO_CAP_DEFECT"`.
 
 ### 2. Accelerator Adapter (`vision/base_accelerator.py`)
 
@@ -112,9 +114,9 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
     * `timing_dict` reports accelerator-stage timings in milliseconds:
       ```python
       {
-          "h2d_transfer_ms": float,
-          "inference_ms": float,
-          "d2h_transfer_ms": float,
+          "h2d_ms": float,
+          "infer_ms": float,
+          "d2h_ms": float,
           "total_accel_ms": float,
       }
       ```
@@ -122,12 +124,12 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
 
 ### 3. Metrics Logger (`benchmarks/metrics_logger.py`)
 
-* **`MetricsLogger.log_frame`**
+* **`MetricsLogger.log_frame` & `MetricsLogger.save`**
   ```python
   def log_frame(
       self,
       frame_id: int,
-      t_acq: float,
+      t_acq_start: float,
       t_pre_start: float,
       t_pre_end: float,
       t_xfer_ms: float,
@@ -137,6 +139,8 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
       t_post_end: float,
       decision: str,
   ) -> None:
+
+  def save(self) -> None:
   ```
 
 ---
@@ -156,3 +160,17 @@ To keep Members 2, 3, 4, and 5 unblocked and prevent type mismatches across modu
 | **Power (Idle / CPU / Accel)** | 4.5 W / +3.0 W / +3.5 W | 3.0 W / +3.2 W / +2.5 W |
 
 See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for calibration methodology and cited references, and [docs/DECISION_LOG.md](docs/DECISION_LOG.md) for architectural decisions.
+
+---
+
+## Current Status & Next Steps
+
+* **Completed (Pre-Week 1 / Member 1 Prep):**
+  * Repository scaffolded, pushed to `main`, and Python `3.12.10` `.venv` verified with all `requirements.txt` packages.
+  * Interim `yolov8s.pt` placed at `models/cap_best.pt` (`21.54 MB`), exported to static `640x640` FP32 ONNX (`models/cap_fp32.onnx`, `42.79 MB`), and dynamically quantized to INT8 ONNX (`models/cap_int8.onnx`, `10.99 MB`).
+  * 60 real COCO `val2017` bottle images populated in `data/sample_images/` with ground-truth boxes saved in `data/sample_labels.json`.
+* **Next (Week 1 Team Execution):**
+  * **Member 2** (`member2-vision`): Implement `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` (`class_id == 39` for interim `yolov8s`), verify parity across FP32 vs. INT8, and log results in `docs/quantization_results.md`.
+  * **Member 3** (`member3-simulated-accel`): Implement `pipelines/simulated_accelerator.py` using `models/cap_int8.onnx` and `BaseAccelerator`.
+  * **Member 4** (`member4-simpy-skeleton`): Implement `simulator/architecture_sim.py` resource skeleton from `config/hardware_profiles.json`.
+  * **Member 5** (`member5-metrics-logger`): Implement `benchmarks/metrics_logger.py` (`log_frame` + `save`).

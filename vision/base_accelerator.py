@@ -19,7 +19,6 @@ class BaseAccelerator(ABC):
                 - ``raw_output`` is the raw YOLOv8 prediction tensor as a NumPy array
                   (e.g., shape ``(1, 4 + num_classes, 8400)``).
                 - ``timing_dict`` contains timing metrics in milliseconds, including
-                  ``h2d_transfer_ms``, ``inference_ms``, ``d2h_transfer_ms``, and
-                  ``total_accel_ms``.
+                  ``h2d_ms``, ``infer_ms``, ``d2h_ms``, and ``total_accel_ms``.
         """
         pass
