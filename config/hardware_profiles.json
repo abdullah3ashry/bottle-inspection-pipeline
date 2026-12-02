@@ -1,0 +1,66 @@
+{
+  "metadata": {
+    "description": "Calibrated baseline timing and power profiles for YOLOv8n (640x640, INT8) cap-detection pipeline simulation.",
+    "calibration_status": "literature_defaults_replace_with_board_measurements_in_larger_project"
+  },
+  "profiles": {
+    "kv260_dpu": {
+      "display_name": "AMD Kria KV260 (4x ARM Cortex-A53 + DPU B4096)",
+      "cpu": {
+        "architecture": "ARM Cortex-A53",
+        "cores": 4,
+        "clock_ghz": 1.5
+      },
+      "accelerator": {
+        "name": "FPGA DPU B4096",
+        "num_runners": 1,
+        "interconnect": "AXI DMA",
+        "supports_async": true
+      },
+      "stage_latencies_ms": {
+        "acquisition": 2.0,
+        "preprocess_1_core": 10.5,
+        "cpu_only_inference_fp32": 220.0,
+        "host_to_accel_transfer": 1.5,
+        "accel_inference_int8": 12.0,
+        "accel_to_host_transfer": 0.8,
+        "postprocess_1_core": 5.5,
+        "decision": 0.2
+      },
+      "power_watts": {
+        "system_idle": 4.5,
+        "cpu_active_incremental": 3.0,
+        "accel_active_incremental": 3.5
+      }
+    },
+    "rpi5_hailo8": {
+      "display_name": "Raspberry Pi 5 (4x ARM Cortex-A76 + Hailo-8 NPU)",
+      "cpu": {
+        "architecture": "ARM Cortex-A76",
+        "cores": 4,
+        "clock_ghz": 2.4
+      },
+      "accelerator": {
+        "name": "Hailo-8 (26 TOPS)",
+        "num_runners": 1,
+        "interconnect": "PCIe Gen3 x1",
+        "supports_async": true
+      },
+      "stage_latencies_ms": {
+        "acquisition": 1.5,
+        "preprocess_1_core": 3.2,
+        "cpu_only_inference_fp32": 68.0,
+        "host_to_accel_transfer": 1.2,
+        "accel_inference_int8": 3.8,
+        "accel_to_host_transfer": 0.6,
+        "postprocess_1_core": 2.1,
+        "decision": 0.1
+      },
+      "power_watts": {
+        "system_idle": 3.0,
+        "cpu_active_incremental": 3.2,
+        "accel_active_incremental": 2.5
+      }
+    }
+  }
+}
