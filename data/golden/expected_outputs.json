@@ -1,0 +1,418 @@
+{
+ "model": "YOLO26n (main)",
+ "conf": 0.5,
+ "classes": [
+  "cap_missing",
+  "cap_ok"
+ ],
+ "input": "gray, letterboxed to 640x640 (pad 114), /255, same plane in all 3 channels",
+ "box_640": "x1, y1, x2, y2 in the 640x640 input",
+ "box_original": "x1, y1, x2, y2 in the photo",
+ "photos": {
+  "IMG_1879.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.9704,
+     "box_640": [
+      364.2,
+      193.5,
+      485.6,
+      241.7
+     ],
+     "box_original": [
+      852.7,
+      580.6,
+      1216.9,
+      725.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.5473,
+     "box_640": [
+      152.8,
+      197.8,
+      269.1,
+      236.3
+     ],
+     "box_original": [
+      218.5,
+      593.3,
+      567.4,
+      709.0
+     ]
+    }
+   ]
+  },
+  "IMG_1886.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.9039,
+     "box_640": [
+      342.4,
+      192.5,
+      466.9,
+      244.7
+     ],
+     "box_original": [
+      787.1,
+      577.5,
+      1160.7,
+      734.2
+     ]
+    },
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.7594,
+     "box_640": [
+      162.4,
+      194.2,
+      284.6,
+      239.0
+     ],
+     "box_original": [
+      247.1,
+      582.7,
+      613.7,
+      716.9
+     ]
+    },
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.7538,
+     "box_640": [
+      169.2,
+      195.9,
+      286.5,
+      238.8
+     ],
+     "box_original": [
+      267.6,
+      587.6,
+      619.6,
+      716.3
+     ]
+    }
+   ]
+  },
+  "IMG_1955.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.9812,
+     "box_640": [
+      284.7,
+      253.7,
+      365.6,
+      273.8
+     ],
+     "box_original": [
+      614.0,
+      761.2,
+      856.9,
+      821.4
+     ]
+    },
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.8935,
+     "box_640": [
+      166.6,
+      250.4,
+      247.6,
+      276.4
+     ],
+     "box_original": [
+      259.8,
+      751.3,
+      502.7,
+      829.2
+     ]
+    }
+   ]
+  },
+  "IMG_1963.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.9715,
+     "box_640": [
+      280.8,
+      238.5,
+      365.3,
+      257.0
+     ],
+     "box_original": [
+      602.3,
+      715.5,
+      855.8,
+      770.9
+     ]
+    },
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.8993,
+     "box_640": [
+      151.0,
+      226.0,
+      241.6,
+      250.6
+     ],
+     "box_original": [
+      213.0,
+      678.1,
+      484.8,
+      751.7
+     ]
+    }
+   ]
+  },
+  "IMG_2033.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.9721,
+     "box_640": [
+      376.5,
+      195.4,
+      453.3,
+      214.0
+     ],
+     "box_original": [
+      889.4,
+      586.2,
+      1120.0,
+      642.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.947,
+     "box_640": [
+      246.1,
+      191.5,
+      335.6,
+      212.7
+     ],
+     "box_original": [
+      498.4,
+      574.4,
+      766.9,
+      638.2
+     ]
+    }
+   ]
+  },
+  "IMG_2040.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.9605,
+     "box_640": [
+      207.2,
+      192.6,
+      300.8,
+      212.9
+     ],
+     "box_original": [
+      381.5,
+      577.9,
+      662.3,
+      638.8
+     ]
+    },
+    {
+     "class_id": 0,
+     "class": "cap_missing",
+     "score": 0.7972,
+     "box_640": [
+      376.7,
+      194.1,
+      458.1,
+      212.6
+     ],
+     "box_original": [
+      890.1,
+      582.2,
+      1134.2,
+      637.8
+     ]
+    }
+   ]
+  },
+  "IMG_2169.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.9239,
+     "box_640": [
+      225.0,
+      205.7,
+      333.3,
+      242.1
+     ],
+     "box_original": [
+      435.1,
+      617.0,
+      759.9,
+      726.4
+     ]
+    },
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.8592,
+     "box_640": [
+      384.5,
+      206.2,
+      476.2,
+      238.2
+     ],
+     "box_original": [
+      913.4,
+      618.7,
+      1188.7,
+      714.5
+     ]
+    }
+   ]
+  },
+  "IMG_2176.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": [
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.9238,
+     "box_640": [
+      207.4,
+      208.6,
+      319.2,
+      248.5
+     ],
+     "box_original": [
+      382.2,
+      625.8,
+      717.7,
+      745.6
+     ]
+    },
+    {
+     "class_id": 1,
+     "class": "cap_ok",
+     "score": 0.641,
+     "box_640": [
+      394.9,
+      201.5,
+      490.8,
+      235.4
+     ],
+     "box_original": [
+      944.6,
+      604.6,
+      1232.3,
+      706.2
+     ]
+    }
+   ]
+  },
+  "IMG_2203.jpg": {
+   "size": [
+    1440,
+    1920
+   ],
+   "scale": 0.333333,
+   "pad_left_top": [
+    80,
+    0
+   ],
+   "detections": []
+  }
+ }
+}

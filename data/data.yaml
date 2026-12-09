@@ -1,0 +1,6 @@
+# Change `path` to where this folder is on your computer before you use this file.
+path: /content/drive/MyDrive/EDGE-AI V Cola Dataset/handoff/dataset_gray
+train: train/images
+val: valid/images
+nc: 2
+names: ['cap_missing', 'cap_ok']

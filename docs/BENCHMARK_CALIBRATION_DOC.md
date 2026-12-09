@@ -1,6 +1,6 @@
 # Hardware Benchmark & Calibration Documentation
 
-**Project:** Real-Time YOLOv8 Cap Inspection Pipeline (`YOLOv8n`, `640x640`, INT8 / FP32)  
+**Project:** Real-Time V Cola Cap Inspection Pipeline (`YOLO26n`, 2 classes, grayscale, `640x640`, INT8 / FP32, NMS-free `[1, 300, 6]` output)  
 **Config File:** [`config/hardware_profiles.json`](../config/hardware_profiles.json)  
 **Calibration Status:** `literature_defaults_replace_with_board_measurements_in_larger_project`
 
@@ -10,10 +10,10 @@
 
 Because development and simulation run on team laptops in VS Code without local Vivado, Vitis AI, or Hailo Dataflow Compiler toolchains, hardware execution is modeled using **calibrated analytical / discrete-event profiles** stored in `config/hardware_profiles.json`:
 
-1. **Functional + Timing-Calibrated Layer (`pipelines/simulated_accelerator.py`):** Executes the actual exported YOLOv8 ONNX model via `onnxruntime` while enforcing single-accelerator locking (`threading.Lock`) and calibrated Host $\leftrightarrow$ Accelerator transfer + inference delays.
-2. **Discrete-Event Model (`simulator/architecture_sim.py`):** Uses `SimPy` virtual simulation time with explicit `arm_cpu` (4 cores), `bus` (1 interconnect channel), and `accelerator` (1 runner) resources to isolate architectural pipeline scaling from host OS jitter.
+1. **Functional + Timing-Calibrated Layer (`pipelines/simulated_accelerator.py`):** Executes the real exported YOLO26n ONNX model via `onnxruntime` while enforcing single-accelerator locking (`threading.Lock()`) and calibrated Host $\leftrightarrow$ Accelerator transfer + inference delays. In the default cached mode the real model output is computed once outside the timed lock and replayed, and the lock is held for exactly the calibrated time via `_precise_wait()` (coarse `time.sleep` + 2 ms `perf_counter` busy-wait, immune to the 15.6 ms Windows timer tick). Measured on the team laptop: **14.31 ms** (`kv260_dpu`) and **5.60 ms** (`rpi5_hailo8`), versus ~80 ms when laptop CPU inference was (incorrectly) inside the timed region.
+2. **Discrete-Event Model (`simulator/architecture_sim.py`):** Uses `SimPy` virtual simulation time with explicit `arm_cpu` (4 cores), `bus` (1 interconnect channel), and `accelerator` (1 runner) resources to isolate architectural pipeline scaling from host OS jitter. Python/SimPy discrete-event simulation with Gaussian-distributed timing is an established approach for system-level timing/power evaluation (Sem4EDA, *MDPI Computers* 15(2):103, 2026 — see §5 [R8]); we apply it with `jitter(mean_ms, pct=0.04)`.
 
-Once physical KV260 and Raspberry Pi 5 + Hailo-8 hardware boards are available in the larger follow-on project, single-stage wall-clock measurements can be plugged directly into `config/hardware_profiles.json` without changing pipeline or simulator code.
+Once physical KV260 and Raspberry Pi 5 + Hailo-8 boards are available in the larger follow-on project, single-stage wall-clock measurements can be plugged directly into `config/hardware_profiles.json` without changing pipeline or simulator code.
 
 ---
 
@@ -22,22 +22,24 @@ Once physical KV260 and Raspberry Pi 5 + Hailo-8 hardware boards are available i
 ### 2.1 Platform A — AMD Kria KV260 Vision AI Starter Kit (`kv260_dpu`)
 
 * **Compute Subsystem:** Quad-core ARM Cortex-A53 @ 1.5 GHz (`cores: 4`)
-* **Accelerator:** FPGA DPUCZDX8G (`B4096`, `num_runners: 1`, typically clocked at ~275 MHz DPU / ~550 MHz subsystem clock)
+* **Accelerator:** FPGA DPUCZDX8G (`B4096`, `num_runners: 1`, typically clocked at ~275 MHz; the same B4096 @ 275 MHz configuration is used in [R4])
 * **Host–Accelerator Interconnect:** AXI DMA (`supports_async: true`)
 
 | Stage / Parameter | Configured Value | Modeling Basis |
 | :--- | :---: | :--- |
 | `acquisition` | `2.0 ms` | Frame decode / buffer ingest on Cortex-A53 |
-| `preprocess_1_core` | `10.5 ms` | Single-core Cortex-A53 letterbox resize (`640x640`), BGR$\rightarrow$RGB, normalization |
-| `cpu_only_inference_fp32` | `220.0 ms` | YOLOv8n FP32 CPU baseline on ARM Cortex-A53 (Config 1) |
+| `preprocess_1_core` | `10.5 ms` | Single-core Cortex-A53 gray conversion + letterbox (`640x640`) + normalization + channel replicate |
+| `cpu_only_inference_fp32` | `220.0 ms` | Nano-scale YOLO FP32 CPU baseline on ARM Cortex-A53 (Config 1); recalibrate with YOLO26n board measurement |
 | `host_to_accel_transfer` | `1.5 ms` | AXI DMA host-to-DPU buffer transfer (`640x640x3` input) |
-| `accel_inference_int8` | `12.0 ms` | INT8 DPU B4096 inference (~83 raw DPU FPS for lightweight Nano-scale detection) |
-| `accel_to_host_transfer` | `0.8 ms` | AXI DMA output tensor readback |
-| `postprocess_1_core` | `5.5 ms` | Single-core Cortex-A53 box decoding + OpenCV NMS |
-| `decision` | `0.2 ms` | Threshold / class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
-| `power_watts` (`idle` / `cpu_inc` / `accel_inc`) | `4.5 W` / `+3.0 W` / `+3.5 W` | Aligns with KV260 ~3.5–4.5 W idle and ~7.9–9.6 W active DPU board power |
+| `accel_inference_int8` | `12.0 ms` | INT8 DPU B4096 inference of a nano-scale detector (~83 raw DPU FPS); YOLO26n deployability on DPUCZDX8G shown in [R3] |
+| `accel_to_host_transfer` | `0.8 ms` | AXI DMA output tensor readback (`300x6` floats — tiny vs. the old `84x8400`) |
+| `postprocess_1_core` | `1.0 ms` | **NMS-free** confidence filter over 300 rows + coordinate rescale (was `5.5 ms` with YOLOv8 decode + OpenCV NMS) |
+| `decision` | `0.2 ms` | Class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
+| `power_watts` (`idle` / `cpu_inc` / `accel_inc`) | `4.5 W` / `+3.0 W` / `+3.5 W` | Aligns with KV260 ~3.5–4.5 W idle and ~7.9–9.6 W active DPU board power; [R5] reports a 3.5 W KV260 YOLO system |
 
-**Architectural Insight:** On KV260, single-core ARM Cortex-A53 preprocessing (`10.5 ms`) + postprocessing (`5.5 ms`) = `16.0 ms`, which exceeds DPU execution (`12.0 ms`). Consequently, sequential execution (Config 2) leaves the DPU idle more than half the time unless CPU stages are pipelined or parallelized across the 4 Cortex-A53 cores (Configs 3 & 4).
+**Accelerator stage total:** `1.5 + 12.0 + 0.8 = 14.3 ms`.
+
+**Architectural Insight:** With NMS-free YOLO26n, single-core CPU work per frame is `2.0 + 10.5 + 1.0 + 0.2 = 13.7 ms`, close to the `14.3 ms` accelerator stage. Sequential execution (Config 2, ≈ `28.0 ms`/frame ≈ 36 FPS) therefore leaves the DPU idle roughly half the time; pipelining (Config 3) bounds throughput by the slowest stage (≈ `14.3 ms` → ≈ 70 FPS), and Config 4 (parallel preprocessing + overlapped transfers) pushes toward the `12.0 ms` DPU compute limit (≈ 83 FPS). These are analytical expectations to be confirmed by SimPy and live runs. The bottleneck has moved from host NMS (dominant in [R4]: postprocessing incl. NMS = 53% of frame time for YOLOv8m on KV260) to **preprocessing and bus/accelerator overlap**.
 
 ---
 
@@ -50,30 +52,32 @@ Once physical KV260 and Raspberry Pi 5 + Hailo-8 hardware boards are available i
 | Stage / Parameter | Configured Value | Modeling Basis |
 | :--- | :---: | :--- |
 | `acquisition` | `1.5 ms` | Frame decode / buffer ingest on Cortex-A76 |
-| `preprocess_1_core` | `3.2 ms` | Single-core Cortex-A76 letterbox resize (`640x640`), BGR$\rightarrow$RGB, normalization |
-| `cpu_only_inference_fp32` | `68.0 ms` | YOLOv8n FP32 CPU baseline on ARM Cortex-A76 (Config 1) |
+| `preprocess_1_core` | `3.2 ms` | Single-core Cortex-A76 gray conversion + letterbox (`640x640`) + normalization + channel replicate |
+| `cpu_only_inference_fp32` | `68.0 ms` | Nano-scale YOLO FP32 CPU baseline on ARM Cortex-A76 (Config 1); recalibrate with YOLO26n board measurement |
 | `host_to_accel_transfer` | `1.2 ms` | PCIe Gen3 x1 host-to-NPU tensor DMA |
-| `accel_inference_int8` | `3.8 ms` | INT8 Hailo-8 NPU inference (accounts for single-stream RPi 5 host scheduling vs. synthetic `hailortcli` peak) |
+| `accel_inference_int8` | `3.8 ms` | INT8 Hailo-8 NPU inference (single-stream RPi 5 host scheduling vs. synthetic `hailortcli` peak); RPi 5 + Hailo-8 YOLOv8n benchmarking in [R6] |
 | `accel_to_host_transfer` | `0.6 ms` | PCIe Gen3 x1 output tensor readback |
-| `postprocess_1_core` | `2.1 ms` | Single-core Cortex-A76 box decoding + OpenCV NMS |
-| `decision` | `0.1 ms` | Threshold / class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
+| `postprocess_1_core` | `0.4 ms` | **NMS-free** confidence filter over 300 rows + coordinate rescale (was `2.1 ms` with YOLOv8 decode + OpenCV NMS) |
+| `decision` | `0.1 ms` | Class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
 | `power_watts` (`idle` / `cpu_inc` / `accel_inc`) | `3.0 W` / `+3.2 W` / `+2.5 W` | Aligns with RPi 5 idle ~3 W, Hailo-8 active ~2.5–4.5 W, and ~6–9 W total system draw |
 
-**Architectural Insight:** Hailo-8 executes YOLOv8n INT8 in only `3.8 ms`, making host PCIe transfer (`1.8 ms` round-trip) plus Python CPU preprocessing/postprocessing (`5.3 ms` combined) larger than the NPU execution itself—making async double-buffering and multi-core CPU overlap critical to approaching NPU saturation.
+**Accelerator stage total:** `1.2 + 3.8 + 0.6 = 5.6 ms`.
+
+**Architectural Insight:** Hailo-8 executes the INT8 model in only `3.8 ms`, so PCIe transfer (`1.8 ms` round-trip) plus CPU acquisition/preprocessing (`4.7 ms`) dominate. Sequential Config 2 costs ≈ `10.8 ms`/frame (≈ 93 FPS); pipelining is bounded by the `5.6 ms` accelerator stage (≈ 179 FPS) and async double-buffering with ≥2 preprocessing workers approaches NPU saturation (`3.8 ms` → ≈ 263 FPS). Async double-buffering and multi-core CPU overlap are therefore critical.
 
 ---
 
 ## 3. Energy Estimation Formula
 
-Both `SimPy` and benchmark summaries estimate per-frame energy (in Joules) using:
+Both `SimPy` and benchmark summaries estimate per-frame energy in **Joules**. All $T$ terms are in **milliseconds**, so the `1000` converts ms → s (W·s = J):
 
-$$E_{\text{frame}} = \frac{P_{\text{idle}} \cdot T_{\text{total}} + P_{\text{CPU,inc}} \cdot T_{\text{CPU,busy}} + P_{\text{accel,inc}} \cdot T_{\text{accel,busy}}}{N_{\text{frames}}}$$
+$$E_{\text{frame}} = \frac{P_{\text{idle}} \cdot T_{\text{total}} + P_{\text{CPU,inc}} \cdot T_{\text{CPU,busy}} + P_{\text{accel,inc}} \cdot T_{\text{accel,busy}}}{1000 \cdot N_{\text{frames}}}$$
 
-Where $P_{\text{idle}}$, $P_{\text{CPU,inc}}$, and $P_{\text{accel,inc}}$ map directly to `power_watts.system_idle`, `power_watts.cpu_active_incremental`, and `power_watts.accel_active_incremental` in `config/hardware_profiles.json`.
+Where $P_{\text{idle}}$, $P_{\text{CPU,inc}}$, and $P_{\text{accel,inc}}$ map directly to `power_watts.system_idle`, `power_watts.cpu_active_incremental`, and `power_watts.accel_active_incremental` in `config/hardware_profiles.json`. (Multiply by 1000 for mJ/frame in `fig4_util_energy.png`.)
 
 ---
 
-## 4. Verified Reference Links
+## 4. Verified Reference Links (Vendor Documentation)
 
 1. **AMD / Xilinx Vitis AI & Model Zoo (UG1414):**  
    - Repository: https://github.com/Xilinx/Vitis-AI  
@@ -84,5 +88,20 @@ Where $P_{\text{idle}}$, $P_{\text{CPU,inc}}$, and $P_{\text{accel,inc}}$ map di
 3. **Raspberry Pi 5 + Hailo-8 Official Documentation:**  
    - Raspberry Pi AI Kit / AI HAT+ Hardware Documentation: https://www.raspberrypi.com/documentation/accessories/ai-kit.html  
    - Raspberry Pi AI Software & PCIe Gen 3 Configuration (`dtparam=pciex1_gen=3`): https://www.raspberrypi.com/documentation/computers/ai-software.html
-4. **Hailo-8 YOLOv8 Benchmark Context:**  
-   - Official Hailo Model Zoo reports up to `1,036 FPS` (YOLOv8n, `640x640x3`, INT8) and `491 FPS` (YOLOv8s, `640x640x3`, INT8) under synthetic `hailortcli` execution on 26 TOPS Hailo-8 (PCIe Gen3 reference host), while end-to-end Raspberry Pi 5 Python/OpenCV pipelines over PCIe Gen3 x1 are bounded by host transfer and CPU pre/postprocessing overhead.
+4. **Hailo-8 YOLO Benchmark Context:**  
+   - The Hailo Model Zoo reports up to `1,036 FPS` (YOLOv8n) and `491 FPS` (YOLOv8s) at `640x640x3` INT8 under synthetic `hailortcli` execution on Hailo-8 (PCIe Gen3 reference host), while end-to-end Raspberry Pi 5 Python/OpenCV pipelines over PCIe Gen3 x1 are bounded by host transfer and CPU pre/postprocessing overhead.
+
+---
+
+## 5. Academic Literature Supporting the Calibration
+
+Full discussion in [MODEL_SHIFT_AND_LITERATURE_BASIS.md](MODEL_SHIFT_AND_LITERATURE_BASIS.md).
+
+* **[R1]** G. Jocher et al., "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models," arXiv:2606.03748, June 2026. — NMS-free end-to-end head, DFL removal.
+* **[R2]** P. Hidayatullah and R. Tubagus, "YOLO26: A Comprehensive Architecture Overview and Key Improvements," arXiv:2602.14582, Feb. 2026. — Code-level analysis of the dual (one-to-many / one-to-one) head and `reg_max = 1`.
+* **[R3]** S. Karki, Q. A. Ahmed, and T. Jungeblut, "No Attention, No Problem: DPU-Aware Attention Approximation in Modern YOLO on FPGA," arXiv:2607.13106, July 2026. — YOLOv26n deployed fully on AMD DPUCZDX8G (ReLU / hard-sigmoid attention approximation, INT8 PTQ); ~34 FPS end-to-end for YOLOv26n on a Zynq UltraScale+ (ZCU104) board.
+* **[R4]** "INT8-Quantized YOLOv8m for PCB Defect Detection on AMD Kria KV260: Accuracy and Deployment Performance Evaluation," *MDPI Applied Sciences* 16(21):10965, Nov. 2026. — KV260 DPUCZDX8G B4096 @ 275 MHz; stage profile: preprocessing 29%, DPU 18%, postprocessing incl. NMS 53%.
+* **[R5]** R. Al Amin, M. Hasan, V. Wiese, and R. Obermaisser, "FPGA-Based Real-Time Object Detection and Classification System Using YOLO for Edge Computing," *IEEE Access*, vol. 12, pp. 71439–71452, 2024, doi:10.1109/ACCESS.2024.3404623. — YOLOv3-Tiny on KV260 via Vitis AI, 15 FPS at 3.5 W.
+* **[R6]** P. Ghoniya et al., "Comparative Benchmarking of CPU, GPU, and NPU Architectures for Real-Time YOLOv8n Inference on Embedded Edge Platforms," *IJERT*, vol. 15, no. 03, Mar. 2026. — RPi 5 CPU vs. Jetson Nano vs. RPi 5 + Hailo-8 (HailoRT INT8), analyzed with Roofline and Amdahl's Law.
+* **[R7]** "Implementation of YOLOv8s Computer Vision for Conveyor," *TRIAC Journal*, 2025/2026. — Bottle-cap conveyor inspection on RPi 5 + Hailo-8L (reported 13.1× FPS speedup). *Team note: bibliographic details still to be confirmed against the published PDF before the final paper.*
+* **[R8]** A. Pliatsios and M. Dossis, "Sem4EDA: A Knowledge-Graph and Rule-Based Framework for Automated Fault Detection and Energy Optimization in EDA-IoT Systems," *MDPI Computers* 15(2):103, 2026. — Uses Python `SimPy` discrete-event simulation with Gaussian-distributed telemetry to evaluate timing/energy behavior of heterogeneous hardware (incl. FPGA timing-violation rules).

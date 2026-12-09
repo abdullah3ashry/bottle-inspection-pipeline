@@ -1,1184 +1,1674 @@
 {
-  "source": "COCO val2017 (bottle subset)",
-  "coco_category_id": 44,
-  "yolo_class_id": 39,
-  "class_name": "bottle",
-  "images": {
-    "000000002685.jpg": {
-      "coco_image_id": 2685,
-      "width": 640,
-      "height": 555,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          105.79,
-          277.75,
-          150.95,
-          352.87
-        ],
-        [
-          121.75,
-          272.49,
-          180.43,
-          336.64
-        ],
-        [
-          137.54,
-          263.43,
-          176.27,
-          311.77
-        ],
-        [
-          140.95,
-          256.0,
-          177.63,
-          290.6
-        ],
-        [
-          154.53,
-          247.11,
-          178.31,
-          288.44
-        ]
-      ]
+ "source": "V Cola can dataset (Roboflow export, grayscale-trained YOLO26n validation split)",
+ "model": "YOLO26n (2-class, NMS-free, output [1, 300, 6])",
+ "classes": {
+  "0": "cap_missing",
+  "1": "cap_ok"
+ },
+ "box_format": "pixel [x1, y1, x2, y2] in original image coordinates",
+ "decision_rule": "any cap_missing -> NO_CAP_DEFECT; else any cap_ok -> CAP_OK; no objects -> NO_CAP_DEFECT",
+ "num_images": 62,
+ "object_counts": {
+  "cap_missing": 61,
+  "cap_ok": 61
+ },
+ "expected_decision_counts": {
+  "NO_CAP_DEFECT": 47,
+  "CAP_OK": 15
+ },
+ "images": {
+  "IMG_1879_jpg.rf.e7f9a158b299d9daffbb9339011c3d42.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      213.0,
+      592.0,
+      563.0,
+      720.0
+     ]
     },
-    "000000007574.jpg": {
-      "coco_image_id": 7574,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          501.24,
-          306.49,
-          533.2,
-          389.13
-        ],
-        [
-          483.34,
-          299.06,
-          510.64,
-          381.47
-        ]
-      ]
-    },
-    "000000009590.jpg": {
-      "coco_image_id": 9590,
-      "width": 640,
-      "height": 427,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          427.09,
-          227.73,
-          450.59,
-          276.53
-        ]
-      ]
-    },
-    "000000014038.jpg": {
-      "coco_image_id": 14038,
-      "width": 640,
-      "height": 427,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          236.68,
-          292.17,
-          258.71,
-          312.61
-        ]
-      ]
-    },
-    "000000018150.jpg": {
-      "coco_image_id": 18150,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          274.71,
-          230.24,
-          308.41,
-          287.31
-        ]
-      ]
-    },
-    "000000018575.jpg": {
-      "coco_image_id": 18575,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          527.54,
-          52.29,
-          606.38,
-          143.48
-        ],
-        [
-          459.66,
-          71.99,
-          537.51,
-          165.17
-        ],
-        [
-          468.78,
-          2.49,
-          553.56,
-          91.01
-        ]
-      ]
-    },
-    "000000022705.jpg": {
-      "coco_image_id": 22705,
-      "width": 482,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          81.67,
-          212.76,
-          105.77,
-          278.36
-        ]
-      ]
-    },
-    "000000024610.jpg": {
-      "coco_image_id": 24610,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          11.64,
-          261.4,
-          34.91,
-          326.92
-        ]
-      ]
-    },
-    "000000025394.jpg": {
-      "coco_image_id": 25394,
-      "width": 480,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          213.02,
-          372.97,
-          256.54,
-          430.23
-        ],
-        [
-          51.56,
-          0.72,
-          75.87,
-          51.34
-        ],
-        [
-          263.64,
-          17.37,
-          294.17,
-          104.5
-        ]
-      ]
-    },
-    "000000026564.jpg": {
-      "coco_image_id": 26564,
-      "width": 640,
-      "height": 426,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          554.26,
-          240.03,
-          610.14,
-          353.63
-        ]
-      ]
-    },
-    "000000027620.jpg": {
-      "coco_image_id": 27620,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          177.04,
-          108.47,
-          215.69,
-          173.3
-        ]
-      ]
-    },
-    "000000028452.jpg": {
-      "coco_image_id": 28452,
-      "width": 480,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          281.02,
-          162.8,
-          308.29,
-          241.85
-        ]
-      ]
-    },
-    "000000030213.jpg": {
-      "coco_image_id": 30213,
-      "width": 640,
-      "height": 449,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          280.75,
-          181.48,
-          311.32,
-          237.16
-        ]
-      ]
-    },
-    "000000032038.jpg": {
-      "coco_image_id": 32038,
-      "width": 333,
-      "height": 500,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          148.36,
-          60.21,
-          199.73,
-          110.95
-        ]
-      ]
-    },
-    "000000035279.jpg": {
-      "coco_image_id": 35279,
-      "width": 640,
-      "height": 463,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          445.74,
-          62.58,
-          526.3,
-          215.83
-        ]
-      ]
-    },
-    "000000035326.jpg": {
-      "coco_image_id": 35326,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          132.59,
-          260.01,
-          190.29,
-          291.21
-        ],
-        [
-          134.93,
-          284.76,
-          190.08,
-          317.22
-        ],
-        [
-          127.64,
-          212.53,
-          188.36,
-          241.61
-        ],
-        [
-          130.6,
-          234.23,
-          186.58,
-          265.41
-        ]
-      ]
-    },
-    "000000040083.jpg": {
-      "coco_image_id": 40083,
-      "width": 500,
-      "height": 333,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          156.55,
-          281.1,
-          179.91,
-          302.73
-        ]
-      ]
-    },
-    "000000047121.jpg": {
-      "coco_image_id": 47121,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          77.64,
-          106.41,
-          136.72,
-          251.92
-        ]
-      ]
-    },
-    "000000050811.jpg": {
-      "coco_image_id": 50811,
-      "width": 640,
-      "height": 605,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          448.87,
-          314.95,
-          521.73,
-          576.46
-        ],
-        [
-          524.71,
-          316.61,
-          595.36,
-          592.82
-        ]
-      ]
-    },
-    "000000061471.jpg": {
-      "coco_image_id": 61471,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          181.23,
-          86.28,
-          208.67,
-          159.81
-        ]
-      ]
-    },
-    "000000064084.jpg": {
-      "coco_image_id": 64084,
-      "width": 640,
-      "height": 436,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          0.0,
-          215.76,
-          55.08,
-          431.42
-        ],
-        [
-          0.0,
-          137.33,
-          106.43,
-          436.0
-        ],
-        [
-          25.77,
-          58.12,
-          157.86,
-          403.91
-        ]
-      ]
-    },
-    "000000066841.jpg": {
-      "coco_image_id": 66841,
-      "width": 336,
-      "height": 500,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          0.0,
-          26.61,
-          93.72,
-          214.29
-        ]
-      ]
-    },
-    "000000068078.jpg": {
-      "coco_image_id": 68078,
-      "width": 360,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          273.57,
-          276.86,
-          304.32,
-          347.89
-        ]
-      ]
-    },
-    "000000069224.jpg": {
-      "coco_image_id": 69224,
-      "width": 500,
-      "height": 375,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          194.63,
-          286.19,
-          232.38,
-          370.93
-        ]
-      ]
-    },
-    "000000073326.jpg": {
-      "coco_image_id": 73326,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          408.01,
-          208.97,
-          428.86,
-          242.39
-        ],
-        [
-          517.53,
-          267.52,
-          553.78,
-          335.36
-        ],
-        [
-          455.77,
-          214.02,
-          484.17,
-          287.36
-        ],
-        [
-          365.3,
-          210.23,
-          389.58,
-          264.71
-        ],
-        [
-          492.54,
-          234.95,
-          532.11,
-          323.17
-        ],
-        [
-          429.18,
-          181.64,
-          462.71,
-          265.84
-        ],
-        [
-          563.81,
-          247.26,
-          618.4,
-          343.29
-        ],
-        [
-          494.89,
-          357.01,
-          528.36,
-          410.56
-        ],
-        [
-          391.48,
-          316.68,
-          412.68,
-          352.83
-        ]
-      ]
-    },
-    "000000078170.jpg": {
-      "coco_image_id": 78170,
-      "width": 640,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          573.93,
-          347.32,
-          599.45,
-          407.84
-        ]
-      ]
-    },
-    "000000079651.jpg": {
-      "coco_image_id": 79651,
-      "width": 640,
-      "height": 478,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          396.73,
-          9.62,
-          511.15,
-          377.48
-        ],
-        [
-          150.99,
-          0.0,
-          261.41,
-          390.27
-        ],
-        [
-          280.21,
-          0.0,
-          385.28,
-          379.1
-        ]
-      ]
-    },
-    "000000080949.jpg": {
-      "coco_image_id": 80949,
-      "width": 640,
-      "height": 438,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          549.59,
-          0.0,
-          636.77,
-          171.86
-        ]
-      ]
-    },
-    "000000081738.jpg": {
-      "coco_image_id": 81738,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          0.0,
-          158.39,
-          37.0,
-          409.18
-        ]
-      ]
-    },
-    "000000083531.jpg": {
-      "coco_image_id": 83531,
-      "width": 500,
-      "height": 275,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          433.25,
-          0.0,
-          494.87,
-          64.21
-        ]
-      ]
-    },
-    "000000084241.jpg": {
-      "coco_image_id": 84241,
-      "width": 640,
-      "height": 396,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          434.0,
-          38.54,
-          455.59,
-          99.85
-        ]
-      ]
-    },
-    "000000088040.jpg": {
-      "coco_image_id": 88040,
-      "width": 427,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          348.39,
-          0.51,
-          426.38,
-          64.57
-        ],
-        [
-          273.89,
-          34.41,
-          333.08,
-          100.47
-        ]
-      ]
-    },
-    "000000091500.jpg": {
-      "coco_image_id": 91500,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          507.74,
-          126.1,
-          527.83,
-          178.18
-        ],
-        [
-          470.48,
-          129.66,
-          490.91,
-          180.64
-        ]
-      ]
-    },
-    "000000092124.jpg": {
-      "coco_image_id": 92124,
-      "width": 360,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          325.26,
-          328.8,
-          348.63,
-          386.83
-        ]
-      ]
-    },
-    "000000092416.jpg": {
-      "coco_image_id": 92416,
-      "width": 480,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          287.41,
-          387.13,
-          342.56,
-          550.07
-        ]
-      ]
-    },
-    "000000092660.jpg": {
-      "coco_image_id": 92660,
-      "width": 640,
-      "height": 427,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          0.3,
-          0.68,
-          87.89,
-          159.61
-        ]
-      ]
-    },
-    "000000097994.jpg": {
-      "coco_image_id": 97994,
-      "width": 640,
-      "height": 427,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          505.16,
-          235.0,
-          532.42,
-          299.87
-        ]
-      ]
-    },
-    "000000102707.jpg": {
-      "coco_image_id": 102707,
-      "width": 612,
-      "height": 612,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          323.77,
-          186.89,
-          479.07,
-          592.26
-        ]
-      ]
-    },
-    "000000108253.jpg": {
-      "coco_image_id": 108253,
-      "width": 480,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          242.77,
-          0.0,
-          366.58,
-          319.58
-        ],
-        [
-          420.12,
-          241.38,
-          480.0,
-          342.82
-        ]
-      ]
-    },
-    "000000112298.jpg": {
-      "coco_image_id": 112298,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          306.15,
-          161.09,
-          328.11,
-          188.53
-        ],
-        [
-          329.05,
-          131.57,
-          372.02,
-          209.21
-        ],
-        [
-          379.71,
-          137.63,
-          414.17,
-          210.23
-        ]
-      ]
-    },
-    "000000113720.jpg": {
-      "coco_image_id": 113720,
-      "width": 640,
-      "height": 426,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          82.18,
-          116.48,
-          118.1,
-          215.68
-        ]
-      ]
-    },
-    "000000116208.jpg": {
-      "coco_image_id": 116208,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          484.93,
-          22.86,
-          568.84,
-          206.41
-        ],
-        [
-          356.11,
-          0.0,
-          409.47,
-          136.16
-        ],
-        [
-          388.39,
-          1.32,
-          461.11,
-          151.64
-        ],
-        [
-          301.3,
-          0.0,
-          364.47,
-          99.3
-        ]
-      ]
-    },
-    "000000117719.jpg": {
-      "coco_image_id": 117719,
-      "width": 640,
-      "height": 425,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          66.07,
-          177.68,
-          88.3,
-          246.74
-        ],
-        [
-          139.12,
-          101.57,
-          168.05,
-          161.56
-        ],
-        [
-          217.18,
-          96.67,
-          238.28,
-          166.49
-        ]
-      ]
-    },
-    "000000117908.jpg": {
-      "coco_image_id": 117908,
-      "width": 500,
-      "height": 320,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          211.94,
-          279.76,
-          235.64,
-          320.0
-        ],
-        [
-          317.51,
-          170.39,
-          354.08,
-          240.21
-        ],
-        [
-          286.25,
-          160.69,
-          319.65,
-          227.49
-        ],
-        [
-          266.35,
-          156.44,
-          296.91,
-          218.97
-        ]
-      ]
-    },
-    "000000125778.jpg": {
-      "coco_image_id": 125778,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          153.74,
-          207.66,
-          174.91,
-          240.88
-        ]
-      ]
-    },
-    "000000127394.jpg": {
-      "coco_image_id": 127394,
-      "width": 409,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          303.22,
-          175.13,
-          323.42,
-          219.09
-        ]
-      ]
-    },
-    "000000132329.jpg": {
-      "coco_image_id": 132329,
-      "width": 426,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          163.59,
-          31.0,
-          215.25,
-          213.24
-        ],
-        [
-          217.19,
-          32.52,
-          267.94,
-          213.98
-        ],
-        [
-          265.64,
-          32.3,
-          321.64,
-          214.59
-        ],
-        [
-          107.35,
-          85.43,
-          161.03,
-          214.8
-        ]
-      ]
-    },
-    "000000132587.jpg": {
-      "coco_image_id": 132587,
-      "width": 640,
-      "height": 425,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          286.16,
-          199.35,
-          321.74,
-          286.19
-        ]
-      ]
-    },
-    "000000136600.jpg": {
-      "coco_image_id": 136600,
-      "width": 640,
-      "height": 457,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          183.59,
-          58.98,
-          234.92,
-          174.46
-        ],
-        [
-          409.32,
-          55.87,
-          468.22,
-          164.38
-        ]
-      ]
-    },
-    "000000140076.jpg": {
-      "coco_image_id": 140076,
-      "width": 500,
-      "height": 375,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          251.5,
-          293.21,
-          277.82,
-          375.0
-        ],
-        [
-          23.07,
-          263.32,
-          47.98,
-          285.55
-        ],
-        [
-          39.88,
-          263.6,
-          62.67,
-          287.32
-        ],
-        [
-          0.0,
-          292.96,
-          23.98,
-          316.69
-        ]
-      ]
-    },
-    "000000141821.jpg": {
-      "coco_image_id": 141821,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          514.59,
-          155.14,
-          640.0,
-          472.97
-        ]
-      ]
-    },
-    "000000142620.jpg": {
-      "coco_image_id": 142620,
-      "width": 640,
-      "height": 426,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          110.62,
-          203.7,
-          148.3,
-          315.55
-        ],
-        [
-          74.2,
-          280.99,
-          123.96,
-          360.25
-        ]
-      ]
-    },
-    "000000144798.jpg": {
-      "coco_image_id": 144798,
-      "width": 425,
-      "height": 640,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          386.63,
-          163.28,
-          425.0,
-          251.52
-        ]
-      ]
-    },
-    "000000145597.jpg": {
-      "coco_image_id": 145597,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          300.06,
-          303.75,
-          355.4,
-          360.72
-        ],
-        [
-          106.76,
-          231.59,
-          180.38,
-          266.31
-        ],
-        [
-          98.71,
-          220.26,
-          179.6,
-          257.57
-        ]
-      ]
-    },
-    "000000145781.jpg": {
-      "coco_image_id": 145781,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          311.43,
-          202.68,
-          640.0,
-          480.0
-        ],
-        [
-          0.0,
-          166.45,
-          96.82,
-          304.48
-        ]
-      ]
-    },
-    "000000146457.jpg": {
-      "coco_image_id": 146457,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          348.59,
-          43.34,
-          371.1,
-          111.5
-        ],
-        [
-          507.77,
-          58.75,
-          543.2,
-          124.65
-        ],
-        [
-          541.18,
-          189.71,
-          597.62,
-          290.1
-        ]
-      ]
-    },
-    "000000146489.jpg": {
-      "coco_image_id": 146489,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          180.3,
-          3.6,
-          291.12,
-          323.03
-        ]
-      ]
-    },
-    "000000147415.jpg": {
-      "coco_image_id": 147415,
-      "width": 640,
-      "height": 480,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          400.05,
-          299.86,
-          428.56,
-          350.64
-        ]
-      ]
-    },
-    "000000150638.jpg": {
-      "coco_image_id": 150638,
-      "width": 640,
-      "height": 469,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          548.38,
-          106.13,
-          596.54,
-          226.85
-        ],
-        [
-          382.4,
-          111.88,
-          437.3,
-          243.38
-        ],
-        [
-          437.68,
-          100.21,
-          468.53,
-          154.11
-        ],
-        [
-          467.35,
-          99.72,
-          500.07,
-          153.62
-        ],
-        [
-          302.41,
-          147.92,
-          354.28,
-          311.38
-        ],
-        [
-          149.16,
-          172.81,
-          179.15,
-          285.44
-        ]
-      ]
-    },
-    "000000153527.jpg": {
-      "coco_image_id": 153527,
-      "width": 500,
-      "height": 375,
-      "class_id": 39,
-      "boxes_xyxy": [
-        [
-          161.48,
-          300.03,
-          191.49,
-          338.51
-        ]
-      ]
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      850.0,
+      587.0,
+      1216.0,
+      721.0
+     ]
     }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1880_jpg.rf.f6198aaa2a2dbd0e88dffa5e617b4513.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      213.0,
+      589.0,
+      561.0,
+      717.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      847.0,
+      580.0,
+      1207.0,
+      726.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1881_jpg.rf.57b38eec069b3fc9c3b4d4ad07381db6.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      166.0,
+      581.0,
+      523.0,
+      699.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      781.0,
+      564.0,
+      1137.0,
+      695.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1882_jpg.rf.1e6995c0fe3a4d97b8d5d9c994c28431.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      163.0,
+      574.0,
+      522.0,
+      694.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      784.0,
+      555.0,
+      1138.0,
+      691.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1883_jpg.rf.68be3c9f93cf81a4d4316c83d2e527c4.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      309.0,
+      636.0,
+      657.0,
+      770.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      809.0,
+      621.0,
+      1171.0,
+      770.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1884_jpg.rf.21f5dda2fa0c1cc86ed930b25c6199a6.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      309.0,
+      630.0,
+      660.0,
+      765.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      814.0,
+      614.0,
+      1177.0,
+      750.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1885_jpg.rf.433ecf46ea9587c9dcc995c98ebfb74d.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      268.0,
+      590.0,
+      622.0,
+      721.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      805.0,
+      585.0,
+      1167.0,
+      740.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1886_jpg.rf.bb387a628d283542a77399105a5a8903.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      251.0,
+      589.0,
+      608.0,
+      721.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      783.0,
+      580.0,
+      1155.0,
+      737.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1887_jpg.rf.e55380ad79215f4ac24c05f5eb3a9147.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      221.0,
+      637.0,
+      590.0,
+      784.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      790.0,
+      626.0,
+      1158.0,
+      783.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1888_jpg.rf.804f84e7b4161f00264fff3211de5d92.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      220.0,
+      632.0,
+      591.0,
+      775.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      790.0,
+      621.0,
+      1163.0,
+      775.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1889_jpg.rf.27b8e6441ae6b35f7a8b3220a2d62735.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      164.0,
+      599.0,
+      538.0,
+      743.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      890.0,
+      581.0,
+      1267.0,
+      735.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1890_jpg.rf.58183bed62e230884775a014b71f8fbe.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      175.0,
+      599.0,
+      555.0,
+      742.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      901.0,
+      578.0,
+      1281.0,
+      731.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1891_jpg.rf.e63d3ef651f05ff668b6a4b4bc11abee.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      146.0,
+      589.0,
+      509.0,
+      717.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      900.0,
+      585.0,
+      1268.0,
+      741.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1892_jpg.rf.fea11762ba1b6787c5944b69cb07d1cb.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      214.0,
+      541.0,
+      593.0,
+      675.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      617.0,
+      540.0,
+      1010.0,
+      704.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1893_jpg.rf.3adb9c43558db5b61d950740eb4b81f1.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      271.0,
+      539.0,
+      643.0,
+      682.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      649.0,
+      533.0,
+      1036.0,
+      690.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1955_jpg.rf.7ec4cac95e61fcd3c47dccfa030df87e.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      263.0,
+      752.0,
+      500.0,
+      827.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      614.0,
+      760.0,
+      856.0,
+      824.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1956_jpg.rf.7ace3f76cbdeb2c845b40fc9a3104eab.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      260.0,
+      747.0,
+      497.0,
+      824.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      613.0,
+      759.0,
+      855.0,
+      822.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1957_jpg.rf.ff1cf491c4ba08b0e483d71cd5e37a10.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      598.3,
+      750.7,
+      847.3,
+      808.7
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      262.0,
+      736.0,
+      501.3,
+      816.7
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1958_jpg.rf.468102dcaa427aba3f1fbba0df09f07b.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      259.0,
+      739.0,
+      498.0,
+      801.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      604.0,
+      745.0,
+      847.0,
+      808.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1959_jpg.rf.39483039e58a6250bb661ba0f6cea3ef.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      593.0,
+      738.0,
+      837.0,
+      794.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      218.0,
+      724.0,
+      490.2,
+      794.5
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1960_jpg.rf.d4c07b477c68e28a604ed8430e134051.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      596.0,
+      735.0,
+      838.0,
+      791.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      236.0,
+      718.0,
+      479.1,
+      785.6
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1961_jpg.rf.e90d9c27a4bb7d367a078c68b00ef94a.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      234.0,
+      694.0,
+      495.0,
+      759.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      579.0,
+      716.0,
+      839.0,
+      774.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1962_jpg.rf.aa902cd8a7fb63cca1231620740e0ba0.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      582.0,
+      715.0,
+      840.0,
+      776.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      246.0,
+      700.0,
+      472.4,
+      767.8
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1963_jpg.rf.7e20dcf6c679a59cabc655b094560a8f.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      221.0,
+      683.0,
+      484.0,
+      751.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      604.0,
+      714.0,
+      853.0,
+      773.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1964_jpg.rf.7f62352eef6ad18b4cfb223e6686a6d5.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      233.0,
+      689.0,
+      494.0,
+      752.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      612.0,
+      716.0,
+      866.0,
+      777.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1965_jpg.rf.66a641a7124e9f90af9e4e1490428fc3.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      279.0,
+      675.0,
+      542.0,
+      738.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      617.0,
+      696.0,
+      877.0,
+      764.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1966_jpg.rf.7ada0efc993b981cb77579bd59b9cc38.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      277.0,
+      673.0,
+      542.0,
+      740.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      613.0,
+      695.0,
+      878.0,
+      765.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1967_jpg.rf.eef96c10049c703f1582993e87497733.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      245.0,
+      659.0,
+      518.0,
+      736.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      869.0,
+      714.0,
+      1157.0,
+      791.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1968_jpg.rf.8c8552abf60101b869763b95cb97525a.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      246.0,
+      663.0,
+      517.0,
+      738.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      869.0,
+      716.0,
+      1151.0,
+      792.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1969_jpg.rf.51e3e6bbff36db066f5a6a0ebd47e88c.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      553.0,
+      693.0,
+      829.0,
+      785.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      833.0,
+      716.0,
+      1103.0,
+      788.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_1970_jpg.rf.cdf02acd9ac5a0ccbe36474a9390cada.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      556.0,
+      690.0,
+      830.0,
+      782.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      836.0,
+      714.0,
+      1112.0,
+      787.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2033_jpg.rf.bc73a858e6f4b8fc7231dee6d8f33440.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      504.0,
+      575.0,
+      767.0,
+      644.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      888.0,
+      582.0,
+      1114.0,
+      653.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2034_jpg.rf.c04aa233579173cc5988c5f4c3ff3787.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      502.0,
+      570.0,
+      775.0,
+      636.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      890.0,
+      580.0,
+      1117.0,
+      652.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2035_jpg.rf.da9ee16a81180f113f898dd81cf1dbed.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      503.0,
+      666.0,
+      782.0,
+      728.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      950.0,
+      658.0,
+      1185.0,
+      719.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2036_jpg.rf.def6910067f608a8a094166d901f1288.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      523.0,
+      628.0,
+      786.0,
+      689.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      952.0,
+      619.0,
+      1193.0,
+      674.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2037_jpg.rf.99aca722b0dd0ddb4bddf61041184ae9.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      472.0,
+      640.0,
+      732.0,
+      702.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      956.0,
+      647.0,
+      1212.0,
+      705.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2038_jpg.rf.43586a1fcc845ba74d0832b3224fc755.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      457.0,
+      616.0,
+      714.0,
+      679.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      960.0,
+      632.0,
+      1207.8,
+      707.8
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2039_jpg.rf.aef2b14753cd57041a2fd463ee6eb0b3.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      377.0,
+      560.0,
+      652.0,
+      629.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      873.0,
+      572.0,
+      1122.0,
+      631.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2040_jpg.rf.4c18f041c3846ef5bab4a01701aa1821.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      390.0,
+      580.0,
+      659.0,
+      642.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      892.0,
+      584.0,
+      1141.1,
+      650.1
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2041_jpg.rf.091818a1273bdb76b18914b39155d531.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      381.0,
+      545.0,
+      654.0,
+      606.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      901.0,
+      557.0,
+      1148.0,
+      622.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2042_jpg.rf.b07d7fddc0b809d02c967aa4b234e61a.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      377.0,
+      548.0,
+      654.0,
+      607.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      903.0,
+      561.0,
+      1148.0,
+      624.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2043_jpg.rf.d412ff7416ad1c4b43bced694bc7e719.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      374.0,
+      562.0,
+      638.0,
+      625.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      673.0,
+      576.0,
+      934.0,
+      634.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2044_jpg.rf.2e9c3be0a51a145c5a740dddf11f77fb.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      389.0,
+      570.0,
+      654.0,
+      630.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      697.0,
+      576.0,
+      943.0,
+      641.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2045_jpg.rf.f42ee966ddf1d09c5bfcbb336fe5b66c.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      345.0,
+      565.0,
+      614.0,
+      628.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      740.0,
+      571.0,
+      993.0,
+      633.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2046_jpg.rf.b7899c6bdf29bf62e2bc6b6ce65e25d3.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      358.0,
+      580.0,
+      623.0,
+      643.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      749.0,
+      586.0,
+      1008.0,
+      644.0
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2047_jpg.rf.4575126e94a8e38be3a7c155bd0caecb.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      448.0,
+      498.0,
+      723.0,
+      553.0
+     ]
+    },
+    {
+     "class_id": 0,
+     "class_name": "cap_missing",
+     "bbox_xyxy": [
+      710.0,
+      485.0,
+      938.3,
+      561.1
+     ]
+    }
+   ],
+   "expected_decision": "NO_CAP_DEFECT"
+  },
+  "IMG_2169_jpg.rf.3e3171c889c77d45d0dd9ab6d923a394.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      441.0,
+      623.0,
+      754.0,
+      711.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      917.0,
+      621.0,
+      1196.0,
+      705.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2170_jpg.rf.e4095eb9c4fed63f8c6625c05683bdd5.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      429.0,
+      627.0,
+      745.0,
+      723.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      908.0,
+      622.0,
+      1190.0,
+      701.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2171_jpg.rf.ad00e46e05d6dbe16599c7ea6579ce0d.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      336.0,
+      614.0,
+      667.0,
+      726.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      880.0,
+      574.0,
+      1172.0,
+      661.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2172_jpg.rf.e5d1b739c4c250ed238294510a2863ac.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      355.0,
+      616.0,
+      689.0,
+      727.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      893.0,
+      578.0,
+      1184.0,
+      666.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2173_jpg.rf.a6b7db6a317e9dcb17e2c932e1817400.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      414.0,
+      631.0,
+      736.0,
+      738.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      963.0,
+      595.0,
+      1238.0,
+      689.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2174_jpg.rf.18deb32ca08a6c8ddce5949dfe05928a.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      429.0,
+      629.0,
+      746.0,
+      733.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      977.0,
+      593.0,
+      1261.0,
+      694.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2175_jpg.rf.5f774b5fb193701bdf1715c3053aa4ab.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      380.0,
+      632.0,
+      708.0,
+      741.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      955.0,
+      600.0,
+      1236.7,
+      702.6
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2176_jpg.rf.b45aaa1b132114397c8f2573a464601f.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      376.0,
+      631.0,
+      710.0,
+      741.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      935.0,
+      605.0,
+      1226.7,
+      709.3
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2177_jpg.rf.e75bc00d41ce3967749b61c7e8cc09b8.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      498.0,
+      560.0,
+      792.0,
+      658.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      855.0,
+      563.0,
+      1136.0,
+      652.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2178_jpg.rf.7a82878ee27138537f848a0d8de1dd02.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      520.0,
+      567.0,
+      816.0,
+      662.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      881.0,
+      560.0,
+      1166.0,
+      655.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2179_jpg.rf.24f2fcf5dca209c96dc5b6dca2fb02e3.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      187.0,
+      605.0,
+      517.0,
+      715.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      962.0,
+      582.0,
+      1254.0,
+      685.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2180_jpg.rf.d96fe995a011eec554c00541a655c496.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      186.0,
+      610.0,
+      516.0,
+      725.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      963.0,
+      584.0,
+      1256.0,
+      688.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2181_jpg.rf.17568f7e4fcfff9d043278c5dd807a97.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      100.0,
+      584.0,
+      422.0,
+      681.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      1174.0,
+      595.0,
+      1439.0,
+      679.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2182_jpg.rf.53c89bc4807a4c8486fb461ddd313577.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      92.0,
+      585.0,
+      413.0,
+      683.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      1168.0,
+      594.0,
+      1439.0,
+      678.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2183_jpg.rf.900807a85e997b1c8948786d53334056.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      540.0,
+      567.0,
+      884.0,
+      653.0
+     ]
+    },
+    {
+     "class_id": 1,
+     "class_name": "cap_ok",
+     "bbox_xyxy": [
+      792.0,
+      545.0,
+      1089.0,
+      643.0
+     ]
+    }
+   ],
+   "expected_decision": "CAP_OK"
+  },
+  "IMG_2203_jpg.rf.02a5399d6f6757287fd2e1c05a877b67.jpg": {
+   "width": 1440,
+   "height": 1920,
+   "objects": [],
+   "expected_decision": "NO_CAP_DEFECT"
   }
+ }
 }

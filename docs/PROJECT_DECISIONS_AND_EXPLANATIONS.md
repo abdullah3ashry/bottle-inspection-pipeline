@@ -1,11 +1,10 @@
 # Project Decisions, FPGA Architecture & Plain-English Technical Guide
 
-**Project:** CPU-FPGA & Edge NPU Pipeline Optimization for Real-Time YOLOv8 Inspection
+**Project:** CPU-FPGA & Edge NPU Pipeline Optimization for Real-Time **YOLO26n** V Cola Cap Inspection
 
 **Purpose:** This document serves two roles:
 
-1. **Thesis Reference Log:** Records *why* every architectural and software decision was made, with direct references to the Research Proposal, vendor documentation, and benchmarks.
-
+1. **Thesis Reference Log:** Records *why* every architectural and software decision was made, with direct references to the Research Proposal, vendor documentation, and peer-reviewed literature (see [MODEL_SHIFT_AND_LITERATURE_BASIS.md](MODEL_SHIFT_AND_LITERATURE_BASIS.md) for full citations).
 2. **Plain-English Deep Dive:** Explains every technical concept in our simulation, software architecture, model choices, and paper framing so anyone on the team can understand *what* it means and *why* it was done.
 
 ---
@@ -15,7 +14,7 @@
 ### 1.1 The Hardware Platform: AMD Kria KV260 Vision AI Starter Kit
 
 * **Chip:** AMD/Xilinx Zynq UltraScale+ MPSoC (**XCK26**).
-* **Processing System (PS — the CPU side):** Quad-core **ARM Cortex-A53** running at $1.5\text{ GHz}$. This runs Linux and handles general-purpose software tasks (reading images, resizing, Non-Maximum Suppression, and final pass/fail logic).
+* **Processing System (PS — the CPU side):** Quad-core **ARM Cortex-A53** running at $1.5\text{ GHz}$. This runs Linux and handles general-purpose software tasks (reading frames, grayscale conversion + letterbox resizing, lightweight NMS-free box rescaling, and final `CAP_OK` / `NO_CAP_DEFECT` pass/fail logic).
 * **Programmable Logic (PL — the FPGA fabric):** Reconfigurable hardware gates, DSP slices, and Block RAM where we load our AI accelerator.
 * **Interconnect:** High-performance **AXI DMA** bus connecting the ARM CPU, DDR4 memory, and the FPGA fabric.
 
@@ -23,26 +22,27 @@
 
 Inside the FPGA fabric, we do **not** write custom Verilog/VHDL hardware from scratch. Instead, we use AMD's pre-built Deep Learning Processing Unit (**DPU**), specifically the **B4096** configuration.
 
-* **What "B4096" means:** The `4096` indicates peak parallelism—it can perform **4,096 INT8 operations per clock cycle** (e.g., at $300\text{ MHz}$, that is $\approx 1.23\text{ TOPS}$ peak).
+* **What "B4096" means:** The `4096` indicates peak parallelism—it can perform **4,096 INT8 operations per clock cycle** (e.g., at $275\text{–}300\text{ MHz}$, $\approx 1.13\text{–}1.23\text{ TOPS}$ peak).
 * **Why we chose B4096:**
   1. **Proposal Scope Alignment:** Section 11 of our Research Proposal explicitly states: *"The research will not require designing a new FPGA processor or implementing a custom DPU architecture. Instead, it will utilize the existing AMD DPU infrastructure and investigate how the surrounding application pipeline can be organized and optimized."*
-  2. **Maximum Performance on KV260:** Among AMD's eight standard DPUCZDX8G sizes (B512 up to B4096), **B4096** is the largest single-core configuration that fits comfortably inside the KV260's XCK26 FPGA fabric while leaving room for DMA/video interfaces.
-  3. **Benchmark Availability:** AMD's official Kria Smart Camera apps, Vitis AI Model Zoo, and published KV260 YOLOv8 papers all benchmark against **B4096**, giving us verified latency and power numbers to calibrate our `SimPy` simulator.
+  2. **Maximum Performance on KV260:** Among AMD's standard `DPUCZDX8G` sizes (`B512` up to `B4096`), **B4096** is the largest single-core configuration that fits comfortably inside the KV260's XCK26 FPGA fabric while leaving room for DMA/video interfaces.
+  3. **Proven YOLO26n & Industrial Defect Compatibility:** Karki et al. (`arXiv:2607.13106`, July 2026) prove that **YOLOv26n** deploys cleanly across `DPUCZDX8G` (`B512`–`B4096`) via DPU-aware ReLU/HardSigmoid attention approximation with 100% DPU execution and high end-to-end FPS, while *MDPI Applied Sciences* 16(21):10965 (Nov 2026) and Al Amin et al. (*IEEE Access*, 2024) provide verified KV260 `B4096` industrial defect stage timings and power benchmarks.
 
 ---
 
-## 2. Master Decision Log (With References)
+## 2. Master Decision Log (With Verified References)
 
 | # | Decision | Why It Was Made | Based On / Reference |
 | :--- | :--- | :--- | :--- |
 | **D1** | **Use VS Code + Python instead of Vivado / Vitis AI on team laptops** | Our research focuses on *software-level pipeline optimization* rather than custom FPGA RTL. Keeping development in Python lets all 5 teammates work immediately without installing 50+ GB vendor toolchains. | Research Proposal, Sec. 4 (Obj. 6), Sec. 6 (Phase 5), & Sec. 11 (Scope). |
-| **D2** | **Dual-layer simulation (Live Python + `SimPy`)** | Live Python proves our concurrency logic works on real images; `SimPy` runs in virtual time to give clean, repeatable latency, utilization, and energy numbers free from laptop OS jitter. | Research Proposal, Sec. 6 (Phase 5: Software Performance Modeling). |
-| **D3** | **Model `rpi5_hailo8` (26 TOPS AI HAT+) alongside `kv260_dpu`** | Both are heterogeneous Host-CPU + Accelerator platforms. Parameterizing both in `hardware_profiles.json` lets us simulate our larger thesis comparison now. | Larger Thesis Goal; Hailo Model Zoo (`HAILO8`) & Sixfab AI HAT+ Benchmarks. |
-| **D4** | **Pin Python to 3.11 or 3.12 (avoid 3.15)** | Bleeding-edge Python versions lack prebuilt binary wheels for `onnxruntime` and `ultralytics`, which would break `pip install` on Day 1. | Runtime verification check on global Python 3.15.1. |
-| **D5** | **Abstract `BaseAccelerator` class returning `(raw_output, timing_dict)`** | Decouples the pipeline from the hardware backend and keeps timing **thread-safe** in pipelined/async configs (Configs 3 & 4). | Research Proposal, Sec. 6 (Phase 4) & Larger Project integration. |
-| **D6** | **Keep NMS (Non-Maximum Suppression) on the Host CPU** | On real KV260 and RPi 5 + Hailo-8 boards, the ARM CPU handles NMS—often the #1 bottleneck. Keeping it in `postprocess.py` ensures we measure this real bottleneck. | MDPI *Applied Sciences* 16(21):10965 (2026) KV260 YOLOv8 profiling. |
-| **D7** | **Start with pretrained YOLOv8 (`cap_best.pt`), static ONNX, dynamic INT8** | Same compute/memory workload as a custom cap model, detects bottles out of the box (`class_id == 39`), mirrors static hardware graphs, and unblocks Member 3 immediately. | Ultralytics YOLOv8 Docs; arXiv:2507.04842v1. |
-| **D8** | **Frame final deliverable as a Research Paper (not just a Literature Review)** | We are generating original architectural data across 4 pipeline configs and 2 platforms, directly answering our proposal and building reusable thesis chapters. | Research Proposal, Sec. 9 & Sec. 10. |
+| **D2** | **Dual-layer simulation (Live Python + `SimPy`)** | Live Python proves our concurrency logic works on real V Cola images; `SimPy` runs in virtual time with Gaussian jitter to give clean, repeatable latency, utilization, and energy numbers free from laptop OS jitter. | Research Proposal, Sec. 6 (Phase 5); Pliatsios & Dossis, *Sem4EDA*, *MDPI Computers* 15(2):103 (2026). |
+| **D3** | **Model `rpi5_hailo8` (26 TOPS AI HAT+) alongside `kv260_dpu`** | Both are heterogeneous Host-CPU + Accelerator platforms. Parameterizing both (`14.3 ms` KV260 stage vs. `5.6 ms` RPi 5 + Hailo-8 stage) lets us simulate our larger thesis comparison now. | P. Ghoniya et al., *IJERT* Vol. 15, Issue 03 (Mar 2026); *TRIAC Journal* (2025/2026) RPi 5 + Hailo-8L conveyor cap inspection. |
+| **D4** | **Pin Python to 3.11 or 3.12 (avoid 3.13+/3.15)** | Bleeding-edge Python versions lack prebuilt binary wheels for `onnxruntime` and `ultralytics`, which would break `pip install` on Day 1. | Runtime verification check on global Python 3.15.1. |
+| **D5** | **`BaseAccelerator` with `infer() -> (raw_output, timing_dict)` + `infer_async()`** | Decouples the pipeline from the hardware backend, keeps per-frame timing **thread-safe**, and provides an async `Future` interface for Config 4 double-buffering. | Research Proposal, Sec. 6 (Phase 4); `DEC-001` & `DEC-010`. |
+| **D6** | **Adopt custom 2-class grayscale V Cola `YOLO26n` (NMS-free `[1, 300, 6]`, DFL-free)** | Eliminates the host-CPU NMS bottleneck (which took 53% of frame time in KV260 YOLOv8m benchmarks), removes DFL for cleaner INT8 quantization, and shifts CPU optimization cleanly onto preprocessing + bus overlap. | Jocher et al., `arXiv:2606.03748` (June 2026); Hidayatullah & Tubagus, `arXiv:2602.14582` (Feb 2026); *MDPI Appl. Sci.* 16(21):10965 (Nov 2026). |
+| **D7** | **Cached-replay + `_precise_wait` in `SimulatedAccelerator` (`threading.Lock()`)** | Laptop CPU ONNX inference (~80 ms) is much slower than target hardware (`14.3 ms` / `5.6 ms`), and Windows' 15.6 ms sleep tick overshoots `5.6 ms`. Computing real outputs outside the timed lock + 2 ms spin-wait yields exact hardware pacing (`14.31 ms` / `5.60 ms`). | Audit Discrepancy #3 fix; `DEC-010`. |
+| **D8** | **62 real V Cola images (both `cap_missing` & `cap_ok`), looped to 100 frames/trial** | Provides real positive (`CAP_OK`, 15 frames) and negative (`NO_CAP_DEFECT`, 47 frames) test cases while amortizing startup warmup across 100 frames per benchmark trial. | `data/sample_labels.json`; `DEC-009`. |
+| **D9** | **Frame final deliverable as a Research Paper (not just a Literature Review)** | We generate original architectural data across 4 pipeline configs and 2 platforms, directly answering our proposal and building reusable thesis chapters. | Research Proposal, Sec. 9 & Sec. 10. |
 
 ---
 
@@ -51,81 +51,61 @@ Inside the FPGA fabric, we do **not** write custom Verilog/VHDL hardware from sc
 ### 3.1 Simulation & Hardware Modeling
 
 #### 1. Dual-Layer Simulation (Live Python + `SimPy`)
-* **What it means:** We are not relying on just one script. We are building **two** things:
-  1. **Live Python Pipeline (`pipelines/`):** Actually loads real bottle images, resizes them, runs YOLOv8, and uses real Python `threading` and `queue.Queue` to pass images between stages.
-  2. **`SimPy` Discrete-Event Simulator (`simulator/`):** A pure mathematical simulation of the hardware (4 ARM cores, 1 bus, 1 accelerator) that runs in **virtual time** (simulated milliseconds) instead of real wall-clock time.
-* **Why we need BOTH (and what "OS jitter" is):**
-  * Your laptop's Windows/macOS operating system is constantly running background tasks (Chrome, antivirus, Windows Update). Those random interruptions are called **OS jitter**—they can randomly add 5 ms or 20 ms to a Python thread, making your timing graphs noisy and inconsistent. Plus, your laptop has a fast x86 CPU, not an embedded ARM CPU.
-  * **`SimPy` solves this** because it uses a virtual clock (`env.now`)—a 1,000-frame simulation finishes in 0.1 seconds with **zero OS jitter** and 100% repeatable results.
-  * **Live Python solves the other half:** A pure `SimPy` simulation could have bugs in your actual concurrency logic (like deadlocks or corrupted images). Running the real Python pipeline proves your multi-threaded code actually works on real images and produces real bounding boxes.
+* **What it means:** We build **two** complementary layers:
+  1. **Live Python Pipeline (`pipelines/`):** Loads real V Cola can images, converts to grayscale + letterboxes, runs real YOLO26n ONNX outputs, and uses real Python `threading.Lock()`, `queue.Queue`, and `ThreadPoolExecutor` to pass frames between stages.
+  2. **`SimPy` Discrete-Event Simulator (`simulator/architecture_sim.py`):** A mathematical discrete-event model of the hardware (`4 ARM cores`, `1 bus`, `1 accelerator`) running in **virtual milliseconds** (`env.now`) with reproducible Gaussian timing jitter (`4%`), following established Python/SimPy EDA modeling practice (*Sem4EDA*, *MDPI Computers* 15(2):103, 2026).
+* **Why we need BOTH:**
+  * Laptop background tasks (**OS jitter**) can randomly add 5–20 ms to a Python thread, and a laptop x86 CPU has very different single-thread speed from an ARM Cortex-A53 or Cortex-A76. `SimPy` runs 100-frame trials and `{1, 2, 4, 8, 16}` queue-depth sweeps in virtual time with **zero OS jitter**.
+  * Conversely, a pure `SimPy` model cannot prove our multi-threaded Python queues, futures, and frame ordering are free of deadlocks or race conditions on real images. Running both layers—and computing validation error between them—gives us both functional proof and clean architectural curves.
 
-#### 2. Adding `rpi5_hailo8` Alongside `kv260_dpu`
-* **What it means:** Both the **AMD Kria KV260** and the **Raspberry Pi 5 + Hailo-8** follow the exact same computer architecture pattern: a **Heterogeneous Host-CPU + Accelerator** system.
-  * **KV260:** 4× ARM Cortex-A53 CPU $\leftrightarrow$ **AXI DMA bus** $\leftrightarrow$ FPGA DPU B4096.
-  * **RPi 5 + Hailo-8:** 4× ARM Cortex-A76 CPU $\leftrightarrow$ **PCIe Gen3 x1 bus** $\leftrightarrow$ Hailo-8 NPU (26 TOPS).
-* **Why we did this:** Because both platforms share the same structural blueprint (CPU $\rightarrow$ Bus $\rightarrow$ Accelerator $\rightarrow$ Bus $\rightarrow$ CPU), our `SimPy` simulator and Python pipelines don't need separate codebases for them. By simply putting both platforms' timing and power numbers into `config/hardware_profiles.json`, we can run the exact same experiments on both platforms today—giving us a massive head start on our larger thesis comparison before even touching the physical boards.
+#### 2. Why `SimulatedAccelerator` Uses Cached Replay + `_precise_wait()`
+* **What happened before (The 80 ms Bug):** Running `cap_int8.onnx` on `CPUExecutionProvider` on an x86 laptop takes ~80 ms per frame. When `session.run(...)` was placed *inside* the timed `with self._lock:` block, `elapsed` (~80 ms) was already much larger than `target_s` (`14.3 ms` for KV260 or `5.6 ms` for Hailo-8). Thus `time.sleep()` never ran, and Configs 2–4 would have measured ~81–85 ms laptop CPU speed instead of the modeled edge accelerators!
+* **The second trap (Windows 15.6 ms Timer Tick):** Even without ONNX inside the lock, calling `time.sleep(0.0056)` on Windows typically sleeps for a full OS scheduling quantum (~15.6 ms), nearly tripling Hailo-8's `5.6 ms` target.
+* **How we solved both (`use_cache=True` + `_precise_wait`):**
+  1. Each unique preprocessed tensor is hashed (`blake2b`) and evaluated through ONNX Runtime **once outside the timed accelerator lock** (or pre-populated via `warmup_cache()`). Every detection box and confidence score is still 100% real YOLO26n output.
+  2. Inside `with self._lock:`, `_precise_wait(target_s)` sleeps coarsely for `target_s - 2 ms` and busy-waits on `time.perf_counter()` for the final `2 ms`, achieving **`14.31 ms`** (`kv260_dpu`) and **`5.60 ms`** (`rpi5_hailo8`).
+  3. Passing `use_cache=False` runs live uncached ONNX inference on every call whenever pure functional verification is desired.
 
-#### 3. Calibrating with Published Benchmarks + Analytical Formulas
-* **What it means:** We get our baseline numbers (like `33.0 ms` DPU inference or `6.53 W` active power) from peer-reviewed papers and official vendor benchmarks, and we use standard computer architecture math formulas to calculate the missing pieces (like bus transfer time $T_{\text{transfer}}$ and Energy per Image $E_{\text{frame}}$).
-* **Why we did this:** Vendor marketing tables almost always brag about **raw accelerator FPS** (e.g., "200 FPS on Hailo-8!") and sometimes report **end-to-end FPS**, but they almost never isolate how many milliseconds were spent copying the image over PCIe/AXI DMA or how many millijoules each frame consumed. Using the bandwidth formula:
-  $$T_{\text{transfer}} = \frac{\text{Tensor Size (MB)}}{\text{Effective Bus Bandwidth (MB/s)}} + T_{\text{driver\_overhead}}$$
-  is standard, defensible engineering practice in computer architecture. It gives us a scientifically grounded baseline for our course paper, and later in our thesis we will simply overwrite those JSON numbers with our own real board measurements.
+#### 3. Adding `rpi5_hailo8` Alongside `kv260_dpu`
+* Both platforms share the exact **Heterogeneous Host-CPU + Interconnect + Accelerator** blueprint:
+  * **KV260:** 4× ARM Cortex-A53 @ 1.5 GHz $\leftrightarrow$ **AXI DMA** (`1.5 ms` H2D + `0.8 ms` D2H) $\leftrightarrow$ FPGA `DPUCZDX8G B4096` (`12.0 ms` INT8 inference = `14.3 ms` total).
+  * **RPi 5 + Hailo-8:** 4× ARM Cortex-A76 @ 2.4 GHz $\leftrightarrow$ **PCIe Gen3 x1** (`1.2 ms` H2D + `0.6 ms` D2H) $\leftrightarrow$ Hailo-8 26 TOPS NPU (`3.8 ms` INT8 inference = `5.6 ms` total).
+* Recent comparative edge benchmarks (Ghoniya et al., *IJERT* 2026; *TRIAC Journal* 2025/2026 RPi 5 + Hailo-8L bottle-cap conveyor system achieving a 13.1× FPS speedup) highlight how NPU pipelines shift bottlenecks to host PCIe transfers and CPU scheduling—making RPi 5 + Hailo-8 the ideal architectural contrast to KV260's slower Cortex-A53 + tighter AXI DMA coupling.
+
+#### 4. Calibrated Timings & Energy Formula (in Joules)
+* Bus transfer times and per-frame energy are modeled analytically from published latencies, bandwidths, and board power measurements. Because stage durations $T$ are tracked in **milliseconds** while power $P$ is in **Watts** ($\text{J} = \text{W} \cdot \text{s}$), we divide by $1000 \cdot N_{\text{frames}}$:
+  $$E_{\text{frame}} = \frac{P_{\text{idle}} \cdot T_{\text{total}} + P_{\text{CPU,inc}} \cdot T_{\text{CPU,busy}} + P_{\text{accel,inc}} \cdot T_{\text{accel,busy}}}{1000 \cdot N_{\text{frames}}}$$
 
 ---
 
 ### 3.2 Software Architecture & Interfaces
 
-#### 1. `BaseAccelerator` Abstract Class (The "USB Plug" Design Pattern)
-* **What it means:** An **abstract class** is a blueprint that defines *what* functions an accelerator must have (`infer(...)`), without saying *how* it runs them.
-* **Why we did this (The USB Analogy):** Think of `BaseAccelerator` like a USB-C port on a laptop. The laptop (our pipeline: preprocessing, queues, threads, postprocessing, `MetricsLogger`) doesn't care what is plugged into the port, as long as it speaks USB-C.
-  * **Right now (in VS Code):** We plug in `SimulatedAccelerator`.
-  * **Later on KV260:** We plug in `VartDPUAccelerator` (using AMD's VART library).
-  * **Later on RPi 5:** We plug in `HailoAccelerator` (using Hailo's HailoRT library).
-  * **The payoff:** Zero wasted code. When we move to the real boards in our larger project, 90% of our codebase transfers untouched.
-
-#### 2. `infer()` Returning `(raw_output, timing_dict)` + Optional `infer_async()`
-* **What it means:** Whenever a pipeline calls `accel.infer(tensor)`, the function returns **two things packed together**: the neural network's raw detections (`raw_output`) AND a dictionary of how long that specific frame took (`timing_dict`, e.g., H2D transfer ms, inference ms, D2H transfer ms).
-* **Why we did this (Thread Safety & Race Conditions):**
-  * Imagine the bad alternative: `infer()` only returns `raw_output`, and stores the timing inside the accelerator object as `self.last_timing`.
-  * In **Config 3 (Pipelined)** and **Config 4 (Async)**, multiple threads are running simultaneously. Thread A finishes **Frame 1**, and right before it reads `self.last_timing`, Thread B finishes **Frame 2** and overwrites `self.last_timing` with Frame 2's numbers! Now your metrics are silently corrupted. That bug is called a **race condition**.
-  * Returning `(raw_output, timing_dict)` directly binds each frame's timestamps to its own output, making it 100% **thread-safe**.
-  * Adding an optional `infer_async()` hook prepares the interface for Config 4 (overlapping transfers with inference) and matches how real VART and HailoRT async APIs work.
-
-#### 3. Keeping NMS Outside the ONNX Graph (On the Host CPU)
-* **What it means:** When YOLOv8 scans an image, it proposes thousands of overlapping candidate boxes around the same bottle. **NMS (Non-Maximum Suppression)** is the cleanup algorithm that sorts those boxes by confidence and deletes duplicates. We deliberately keep NMS in `vision/postprocess.py` (running on the CPU) rather than baking it inside the `.onnx` model file.
-* **Why we did this:** AI accelerators (FPGA DPUs and Hailo-8 NPUs) are built for massive parallel **matrix multiplication** (convolutions). They are terrible at sequential `if/else` branching and sorting—which is what NMS does. Therefore, on real KV260 and RPi 5 + Hailo-8 deployments, the **ARM CPU** runs NMS. In fact, published KV260 YOLOv8 benchmarks show that ARM CPU preprocessing and NMS postprocessing can take **over 80% of total frame time**. Keeping NMS on the CPU ensures our profiler exposes this exact real-world bottleneck.
+#### 1. `BaseAccelerator` (`infer()` + `infer_async()`)
+* `BaseAccelerator` (`vision/base_accelerator.py`) acts as a hardware-agnostic adapter ("USB-C port"):
+  * `infer(input_tensor) -> (raw_output, timing_dict)` binds each frame's `h2d_ms`, `infer_ms`, `d2h_ms`, and `total_accel_ms` directly to its returned `(1, 300, 6)` tensor, preventing multi-threaded race conditions in Configs 3 & 4.
+  * `infer_async(input_tensor) -> Future` submits work to a single FIFO background worker thread (matching 1 physical accelerator runner) so Config 4 can overlap CPU work and double-buffered transfers with accelerator execution, mirroring AMD VART `execute_async` and HailoRT async streams.
 
 ---
 
-### 3.3 Model & Dataset
+### 3.3 Model & Dataset: Why Shifting from YOLOv8s to YOLO26n Changed the Architecture Story
 
-#### 1. Using Pretrained `yolov8s.pt` / `yolov8n.pt` (Named `cap_best.pt`)
-* **What it means:** Instead of pausing the whole team to collect images and train a custom cap-defect model from scratch, we download Ultralytics' official pretrained YOLOv8 weights (trained on the 80-class COCO dataset, where `class_id == 39` is `bottle`) and save it as `models/cap_best.pt`.
-* **Why we did this:**
-  * **Identical compute workload:** From a computer architecture perspective, a YOLOv8 model detecting 2 classes (`cap` / `no_cap`) and a YOLOv8 model detecting 80 COCO classes execute the exact same backbone and neck layers—changing the class count only tweaks the tiny final detection head ($<1\%$ difference in MACs, memory, and latency).
-  * **Zero code changes later:** Naming it `cap_best.pt` is a clean placeholder. When your custom cap-defect model is ready later, you just overwrite `models/cap_best.pt` and change `class_id == 39` in `decision.py`—nothing else in the repo changes.
+#### 1. Elimination of Host-CPU NMS (End-to-End `[1, 300, 6]` One-to-One Head)
+* **The Old Bottleneck (YOLOv8):** Traditional YOLOv8 outputs `8,400` candidate anchors (`[1, 84, 8400]`), forcing the host ARM CPU to decode boxes and run sequential, branch-heavy Non-Maximum Suppression (`cv2.dnn.NMSBoxes`). On AMD Kria KV260 (`DPUCZDX8G B4096`), *MDPI Applied Sciences* 16(21):10965 (Nov 2026) demonstrated that host-CPU postprocessing + NMS consumed **53.0% of total frame latency** (versus only 18.0% on the DPU!).
+* **What YOLO26n Improves:** Ultralytics **YOLO26** (Jocher et al., `arXiv:2606.03748`, June 2026; Hidayatullah & Tubagus, `arXiv:2602.14582`, Feb 2026) introduces a native **dual-head (one-to-one) end-to-end architecture** that directly outputs at most 300 final detections `[1, 300, 6]` (`[x1, y1, x2, y2, conf, class_id]`) with **zero NMS required**.
+* **Architectural Impact in Our Profiles:** Host postprocessing drops from `5.5 ms` $\rightarrow$ **`1.0 ms`** on KV260 and `2.1 ms` $\rightarrow$ **`0.4 ms`** on RPi 5! Instead of fighting sequential NMS on the CPU, the remaining CPU bottleneck is **image preprocessing** (`10.5 ms` on Cortex-A53, `3.2 ms` on Cortex-A76) and **H2D/D2H bus transfer overlap**—which can be cleanly parallelized across the 4 ARM cores in Config 4 or offloaded to FPGA PL fabric in Member 4's What-If sweep.
 
-#### 2. Static ONNX Export (`imgsz=640, dynamic=False`)
-* **What it means:** Exporting the PyTorch model to **ONNX** (Open Neural Network Exchange) with `dynamic=False` locks the input dimensions to a rigid, unchanging shape of `(1, 3, 640, 640)` (1 image, 3 RGB channels, 640×640 pixels).
-* **Why we did this:** Unlike a desktop GPU running PyTorch, edge hardware compilers (AMD Vitis AI and the Hailo Dataflow Compiler) have to pre-allocate fixed on-chip SRAM buffers and route fixed hardware dataflows **at compile time**. They require static, fixed-shape graphs. Exporting a static ONNX graph mirrors real edge-deployment constraints.
+#### 2. Removal of Distribution Focal Loss (DFL) & FPGA DPU Compatibility
+* YOLO26 removes Distribution Focal Loss (`reg_max = 1`), eliminating the softmax-over-bins regression head that previously complicated static graph export and degraded INT8 quantization accuracy on edge NPUs/DPUs (`arXiv:2606.03748`; `arXiv:2602.14582`).
+* Furthermore, while YOLO26 incorporates modern `C3k2` and `C2PSA` spatial attention blocks, Karki et al. (`arXiv:2607.13106`, July 2026) proved that **YOLOv26n** maps 100% onto AMD's `DPUCZDX8G` (`B512`–`B4096`) using DPU-aware ReLU and HardSigmoid attention approximations—achieving ~34 FPS end-to-end at ~3× lower power than competing edge baselines.
 
-#### 3. Dynamic INT8 Quantization (`quantize_dynamic`)
-* **What it means:** Converting the neural network's weights from **FP32** (32-bit floating-point decimals, 4 bytes each) down to **INT8** (8-bit integers, 1 byte each).
-* **Why we did this:**
-  * Both the KV260 DPU and Hailo-8 **only** execute INT8 math because 8-bit operations are 4× smaller, much faster, and drastically more power-efficient.
-  * *Static* INT8 quantization requires a labeled calibration dataset (`data.yaml`) to measure activation ranges—which we don't have set up yet. *Dynamic* quantization (`quantize_dynamic`) converts the weights to INT8 immediately with zero dataset required, unblocking Member 3 right away while still letting Member 2 measure how INT8 affects detection accuracy vs. FP32.
-
-#### 4. 50–100 Sample Images
-* **What it means:** Running our benchmarks over a batch of 50–100 bottle images rather than just 1 or 5 images.
-* **Why we did this (Amortizing Startup Warmup):** The very first time Python loads an ONNX model, it spends extra time allocating RAM, initializing thread pools, and warming up CPU caches. If you only time 1–5 frames, that one-time startup spike ruins your average FPS. Running 50–100 frames spreads out ("amortizes") that startup cost so Member 3 and Member 5 measure true **steady-state throughput**.
+#### 3. Grayscale 3-Channel Replication & Real 2-Class V Cola Dataset (62 Images $\rightarrow$ 100 Frames)
+* **4-Step Grayscale Preprocessing:** Industrial cap inspection relies on structural rim/cap contrast rather than color. Our V Cola YOLO26n model was trained on luminance grayscale (`0.299 R + 0.587 G + 0.114 B`), letterboxed to `640x640` (pad `114`), normalized `/ 255.0`, and broadcast across the 3 input channels `[1, 3, 640, 640]`.
+* **Both Classes Represented:** Unlike the old 60-image COCO bottle placeholder (which only tested the positive branch), our 62 V Cola validation images contain **61 `cap_missing` (`class_id=0`)** and **61 `cap_ok` (`class_id=1`)** ground-truth boxes—yielding **47 `NO_CAP_DEFECT` (REJECT)** frames and **15 `CAP_OK` (PASS)** frames in `data/sample_labels.json`.
+* **100-Frame Benchmark Trials:** Configs 1–4 loop the 62 images to **100 frames per trial** (3 trials per config) so startup and cache warmup are amortized when measuring steady-state throughput.
 
 ---
 
 ### 3.4 Deliverable Framing
 
 #### Research Paper Instead of a Standalone Literature Review
-* **What it means:** Instead of writing a paper that only summarizes other researchers' work (a literature review), we frame our final report as an original **Research Paper**—specifically a *Hardware-Calibrated Architectural Simulation and Pipeline Optimization Study* (which includes a concise "Related Work" section).
-* **Why we did this:**
-  * You are not just reading papers—you are building 4 distinct execution pipelines (Sequential CPU, Sequential Accelerator, Pipelined, and Asynchronous), building a `SimPy` discrete-event hardware model, and generating original comparative data across two major edge-AI platforms (KV260 vs. RPi 5 + Hailo-8).
-  * In computer architecture, hardware-calibrated simulation (like gem5 or SimPy) is a standard, publishable methodology—as long as you are transparent about your calibration sources and limitations.
-  * **Thesis payoff:** Writing this in standard IEEE research-paper structure now gives you ready-made Introduction, Related Work, Methodology, and Pipeline Architecture chapters for your larger thesis.
+* Rather than summarizing prior work alone, we frame our final report as an **IEEE-style Hardware-Calibrated Architectural Simulation and Pipeline Optimization Paper** backed by verified 2024–2026 literature (`docs/MODEL_SHIFT_AND_LITERATURE_BASIS.md`), 4 runnable concurrency configurations, a validated `SimPy` discrete-event simulator, and reusable `BaseAccelerator` code ready for physical KV260 and RPi 5 + Hailo-8 deployment.
