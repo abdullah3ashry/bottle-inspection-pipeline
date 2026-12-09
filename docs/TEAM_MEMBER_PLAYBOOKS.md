@@ -93,13 +93,13 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
 
 **Goal:** Implement `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` for our custom 2-class grayscale V Cola **YOLO26n** model, verify parity against `data/golden/expected_outputs.json`, and measure FP32 vs. INT8 quantization accuracy. **No new dataset collection or retraining.**
 
-### Week 1: Model Export & Vision Stages
-> **Pre-loaded on `main`:** Steps 1–3 below are **already DONE** using our custom 2-class grayscale V Cola **YOLO26n** model (`models/cap_best.pt`, `models/cap_fp32.onnx`, `models/cap_int8.onnx`, 62 real V Cola can images in `data/sample_images/` + `data/valid_labels/`, golden checks in `data/golden/expected_outputs.json`, and pixel ground-truth boxes in `data/sample_labels.json`). **Do not re-export or overwrite these files**—start directly at Step 4, using `docs/reference_preprocess.py` as your exact mathematical recipe!
+### Week 1: Model Export & Vision Stages [COMPLETE]
+> **Completed on `main` (`DEC-012`):** All Week 1 steps below (Steps 1–6) are **DONE and verified** against all 9 golden reference photos in `data/golden/expected_outputs.json` (`max_score_err = 0.000042`, `max_box_err = 0.0498 px`) and the 3-branch CLI smoke test (`python vision/decision.py`).
 
 1. **[DONE] Add files:** Custom trained YOLO26n weights are saved at `models/cap_best.pt` (`5.19 MB`), and 62 real V Cola validation images (`1440x1920`) + `data/sample_labels.json` (61 `cap_missing` boxes and 61 `cap_ok` boxes; 47 `NO_CAP_DEFECT` frames and 15 `CAP_OK` frames) are in `data/`.
 2. **[DONE] Export FP32 ONNX (static $640 \times 640$, NMS-free end-to-end head):** `models/cap_fp32.onnx` (`9.41 MB`, opset 18, output shape `(1, 300, 6)`) is exported and verified on `CPUExecutionProvider`.
 3. **[DONE] Export INT8 ONNX (to simulate KV260 Vitis AI / Hailo-8 quantization):** `models/cap_int8.onnx` (`2.75 MB`, `quantize_dynamic` with `QuantType.QUInt8`, output shape `(1, 300, 6)`) is generated and verified on `CPUExecutionProvider`.
-4. **How to implement `vision/preprocess.py` (4-Step Grayscale Contract):**
+4. **[DONE] How to implement `vision/preprocess.py` (4-Step Grayscale Contract):**
    * Signature: `preprocess(frame_bgr: np.ndarray) -> tuple[np.ndarray, float, tuple[int, int]]`
    * Steps inside the function (must match `docs/reference_preprocess.py`):
      1. Convert BGR $\rightarrow$ single-channel grayscale (`0.299 R + 0.587 G + 0.114 B`) via `cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)`.
@@ -107,14 +107,14 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
      3. Normalize to `float32` in `[0.0, 1.0]` (`gray640.astype(np.float32) / 255.0`).
      4. Replicate the single gray plane across 3 channels into a contiguous tensor of shape `(1, 3, 640, 640)` (`np.ascontiguousarray(np.broadcast_to(x, (1, 3) + x.shape))`).
      5. Return `(tensor, ratio, (left, top))`.
-5. **How to implement `vision/postprocess.py` (NMS-Free `[1, 300, 6]` Decoding):**
+5. **[DONE] How to implement `vision/postprocess.py` (NMS-Free `[1, 300, 6]` Decoding):**
    * Signature: `postprocess(raw_output: np.ndarray, ratio: float, pad: tuple[int, int], conf_thresh: float = 0.5) -> list[dict]`
    * Steps inside the function:
      1. Extract `rows = raw_output[0]` of shape `(300, 6)`, where each row is `[x1, y1, x2, y2, conf, class_id]` in `640x640` letterboxed coordinates.
      2. Filter rows where `conf >= conf_thresh` (no `cv2.dnn.NMSBoxes` — YOLO26n's one-to-one head is natively NMS-free!).
      3. For each surviving detection, undo letterbox padding and scale: `x1 = (x1 - pad_w) / ratio`, `y1 = (y1 - pad_h) / ratio`, `x2 = (x2 - pad_w) / ratio`, `y2 = (y2 - pad_h) / ratio`.
      4. Append `{"bbox": [float(x1), float(y1), float(x2), float(y2)], "conf": float(conf), "class_id": int(cid)}`.
-6. **How to implement `vision/decision.py`:**
+6. **[DONE] How to implement `vision/decision.py`:**
    * Signature: `decide(detections: list[dict]) -> str`
    * Class mapping: `0 = cap_missing`, `1 = cap_ok`.
    * Rules:
@@ -123,10 +123,12 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
      * If `detections` is empty $\rightarrow$ return `"NO_CAP_DEFECT"` (fail-safe REJECT).
 * **How to verify Week 1:** Run against `data/golden/` photos and `data/sample_images/` (which includes **both** `CAP_OK` and `NO_CAP_DEFECT` frames) and confirm boxes and decisions match `data/golden/expected_outputs.json` and `data/sample_labels.json`.
 
-### Week 2: Quantization Accuracy & Local Timing Ratio
-1. Run all 62 images in `data/sample_images/` through both `cap_fp32.onnx` and `cap_int8.onnx` (pixel `[x1, y1, x2, y2]` boxes and expected frame decisions are in `data/sample_labels.json`).
-2. Draw bounding boxes on 5 sample images using `cv2.rectangle` and save them to `docs/samples/` to visually confirm parity.
-3. Save a Markdown table in `docs/quantization_results.md` comparing FP32 vs. INT8 Precision, Recall, F1 / mAP@50, frame-level decision accuracy (`CAP_OK` vs. `NO_CAP_DEFECT`), and average local `preprocess` / `postprocess` times (ms).
+### Week 2: Quantization Accuracy & Local Timing Ratio [COMPLETE]
+> **Completed on `main` (`DEC-013`):** Automated in `benchmarks/evaluate_quantization.py` and published in [`docs/quantization_results.md`](quantization_results.md) (`98.09%` FP32 vs. `97.01%` INT8 `mAP@50`, `0.9485` mean box IoU, `3.17 ms` `preprocess` vs. `0.095 ms` NMS-free `postprocess` = `33.5×` ratio, and 5 side-by-side comparison panels in `docs/samples/`).
+
+1. **[DONE]** Run all 62 images in `data/sample_images/` through both `cap_fp32.onnx` and `cap_int8.onnx` (pixel `[x1, y1, x2, y2]` boxes and expected frame decisions are in `data/sample_labels.json`).
+2. **[DONE]** Draw bounding boxes on 5 sample images using `cv2.rectangle` and save them to `docs/samples/` to visually confirm parity.
+3. **[DONE]** Save a Markdown table in `docs/quantization_results.md` comparing FP32 vs. INT8 Precision, Recall, F1 / mAP@50, frame-level decision accuracy (`CAP_OK` vs. `NO_CAP_DEFECT`), and average local `preprocess` / `postprocess` times (ms).
 
 ### Week 3–4: Optimization Support & Paper
 * Confirm `postprocess.py` uses vectorized NumPy slicing over the 300 rows and verify Configs 3 & 4 match Config 1 decisions on all frames.

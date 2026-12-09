@@ -79,6 +79,24 @@ This log records key interface, calibration, and architectural choices made acro
 
 ---
 
+## DEC-012 — Member 2 Week 1 Vision Stage Implementation & Golden Parity (Week 2)
+* **Decision:** Implemented `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` (and re-exported them in `vision/__init__.py` alongside `BaseAccelerator`):
+  1. `preprocess.py`: 4-step BGR $\rightarrow$ grayscale (`cv2.COLOR_BGR2GRAY`), aspect-ratio letterbox (`cv2.INTER_LINEAR`) using Ultralytics' exact `round(d - 0.1)` / `round(d + 0.1)` symmetric border rounding (`pad=114`), `float32 / 255.0` normalization, and `np.ascontiguousarray(np.broadcast_to(...))` 3-channel replication (`(1, 3, 640, 640)`).
+  2. `postprocess.py`: Vectorized NumPy boolean confidence mask (`rows[:, 4] >= conf_thresh`, default `0.5`) over `(1, 300, 6)` NMS-free outputs + vectorized `float64` letterbox unpad/rescale (zero Python loop over empty query slots, zero `cv2.dnn.NMSBoxes`).
+  3. `decision.py`: Fail-safe multi-can conveyor decision rule (`any class_id == 0` $\rightarrow$ `"NO_CAP_DEFECT"`, else `any class_id == 1` $\rightarrow$ `"CAP_OK"`, empty/unknown $\rightarrow$ `"NO_CAP_DEFECT"`), plus a 3-branch CLI self-test (`if __name__ == "__main__":`) covering positive, defect, and synthetic blank frames.
+* **Verification:** Matched 100% of detections across all 9 reference photos in `data/golden/expected_outputs.json` within JSON rounding limits (`max_score_err = 0.000042`, `max_box_err = 0.0498 px`).
+
+---
+
+## DEC-013 — Reproducible Week 2 FP32 vs. INT8 Quantization & Stage-Timing Benchmark (Week 2)
+* **Decision:** Added `benchmarks/evaluate_quantization.py` to deterministically evaluate `models/cap_fp32.onnx` vs. `models/cap_int8.onnx` across all 62 V Cola images (`data/sample_labels.json`), export `benchmarks/results/quantization_metrics.json`, render 5 side-by-side visual comparison panels in `docs/samples/`, and publish findings in `docs/quantization_results.md`.
+* **Methodology:** Greedy confidence-sorted 1-to-1 per-class matching at `IoU >= 0.50` for operating-point (`conf >= 0.50`) Precision/Recall/F1, 101-point COCO PR-curve interpolation (`conf >= 0.001`) for `AP@50`/`mAP@50`, frame-level pass/reject confusion matrices, and warmed-up `time.perf_counter()` local CPU stage timings.
+* **Key Empirical Findings (Guiding Week 3 Config 4):**
+  1. **Near-lossless `mAP@50` & box geometry:** `mAP@50` is **`98.09%` (FP32) vs. `97.01%` (dynamic `QUInt8` INT8)** (`-1.07%` delta for a `3.42×` model-size reduction from `9.41 MB` $\rightarrow$ `2.75 MB`), and matched boxes achieve **`0.9485` mean IoU** (`2.38 px` mean coordinate shift). Operating-point frame accuracy shifts from `95.16%` (`59/62`) to `85.48%` (`53/62`, `87.10%` direct agreement) because calibration-free `quantize_dynamic` nudges borderline scores near `0.50` toward conservative false rejects—motivating calibrated static PTQ on physical Vitis AI / Hailo boards.
+  2. **Empirical proof of the NMS-free CPU bottleneck shift:** Locally, `vision.preprocess` averages **`3.17 ms`** while NMS-free `vision.postprocess` averages **`0.095 ms`** (**`33.5×–40.6×` faster**, consuming only `2.9%` of host vision CPU time vs. `97.1%` in `preprocess`). Consequently, **Member 3's Config 4 multi-core `ThreadPoolExecutor` workers should be dedicated to `preprocess` (and image decode), not `postprocess`**.
+
+---
+
 ## Project Progress & Next Roadmap
 
 ### Completed
@@ -87,9 +105,10 @@ This log records key interface, calibration, and architectural choices made acro
 * YOLO26n `models/cap_best.pt`, `models/cap_fp32.onnx`, `models/cap_int8.onnx`, `data/sample_images/` (62 V Cola images), and `data/sample_labels.json` prepared and verified (DEC-009).
 * `vision/base_accelerator.py` (`infer` + `infer_async`) and `pipelines/simulated_accelerator.py` (cached replay, `_precise_wait`) implemented and verified (DEC-010).
 * `docs/figures/`, `docs/samples/`, `benchmarks/results/` created.
+* **Member 2 (Week 1 & Week 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, `vision/decision.py`, and `vision/__init__.py` implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012); `benchmarks/evaluate_quantization.py`, 5 visual parity panels in `docs/samples/`, and `docs/quantization_results.md` completed (DEC-013).
 
 ### Upcoming (Members 2–5)
-* **Member 2 (Week 1–2):** Branch `member2-vision`, implement `vision/preprocess.py` (grayscale letterbox), `vision/postprocess.py` (NMS-free `[1, 300, 6]`), and `vision/decision.py` (`0: cap_missing` → `NO_CAP_DEFECT`, `1: cap_ok` → `CAP_OK`), verify against `data/golden/expected_outputs.json`, FP32 vs. INT8 parity, and publish `docs/quantization_results.md`.
+* **Member 2 (Week 3–4):** Verify Configs 3 & 4 frame-ordering/decision parity against Config 1 and write the YOLO26n Vision & Quantization Accuracy paper section.
 * **Member 3 (Week 2–3):** Implement `config1`–`config4` (`SimulatedAccelerator` is done).
 * **Member 4 (Week 1–3):** Implement `simulator/architecture_sim.py` and `--sweep` design-space exploration (queue depth `{1, 2, 4, 8, 16}`).
 * **Member 5 (Week 1–4):** Implement `benchmarks/metrics_logger.py`, `run_experiments.py`, `plot_results.py`, and `demo.py`.
