@@ -43,7 +43,7 @@ You provide the **foundation and ground truth**. Without your hardware profiles,
 
 ## Member 2: Vision & YOLO26n Engineer
 
-> **Current Status:** Our custom 2-class grayscale V Cola **YOLO26n** models (`models/cap_best.pt`, `cap_fp32.onnx`, `cap_int8.onnx`), 62 labeled V Cola can images (`data/sample_images/` + `data/valid_labels/` + `data/sample_labels.json` containing both `cap_missing` and `cap_ok` objects), golden outputs (`data/golden/expected_outputs.json`), and reference recipe (`docs/reference_preprocess.py`) are already pre-loaded on `main`. Member 2 can jump straight into `vision/` implementation and FP32 vs. INT8 evaluation.
+> **Current Status (Weeks 1 & 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` are implemented and verified 100% against `data/golden/expected_outputs.json` (`DEC-012`), and the full 62-image FP32 vs. INT8 accuracy & timing study (`98.09%` vs. `97.01%` `mAP@50`, `3.17 ms` `preprocess` vs. `0.095 ms` NMS-free `postprocess`) is published in [`docs/quantization_results.md`](quantization_results.md) via `benchmarks/evaluate_quantization.py` (`DEC-013`). Member 3 is fully unblocked on `vision/`!
 
 ### Why You Do What You Do
 * **Evaluating static FP32 & INT8 ONNX models (`cap_fp32.onnx`, `cap_int8.onnx`):** Real embedded accelerators (like FPGA DPUs and edge NPUs) only run fixed-shape, INT8-quantized neural networks. Having both FP32 and INT8 versions of our NMS-free, DFL-free YOLO26n model lets us run real inference in Python and measure whether compressing weights to INT8 causes any drop in detection or pass/reject decision accuracy—one of the core evaluation metrics in our proposal.
@@ -99,7 +99,7 @@ You turn the team's code into **verifiable research results**. You provide the W
 | Member | Depends On | Unblocks |
 | :--- | :--- | :--- |
 | **Member 1** | Nobody (Week 1 complete) | **Everyone** (Repo, `hardware_profiles.json`, `BaseAccelerator`) |
-| **Member 2** | Member 1 (repo & contracts; YOLO26n models pre-loaded) | **Member 3** (`vision/` stages) & **Member 5** (quantization accuracy table) |
+| **Member 2** | Member 1 (repo & contracts) — **Weeks 1–2 Complete** | **Member 3** (`vision/` stages — **unblocked**) & **Member 5** (`docs/quantization_results.md` — **done**) |
 | **Member 3** | Member 1 (profiles — `SimulatedAccelerator` done), Member 2 (`vision/`), Member 5 (`MetricsLogger`) | **Member 5** (live benchmark data) & **Member 4** (validation baseline) |
 | **Member 4** | Member 1 (`hardware_profiles.json`) | **Member 5** (`simpy_results.csv` for validation & `{1, 2, 4, 8, 16}` sweep plots) |
 | **Member 5** | Member 1 (repo) for Week 1; Members 2, 3, 4 for Weeks 2–4 | **Member 3** (Week 2 bottleneck chart) & **Final Submission** (plots, `demo.py`, paper) |

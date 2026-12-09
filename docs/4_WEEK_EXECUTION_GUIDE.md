@@ -138,9 +138,9 @@ Your Pipeline (Unchanged in Larger Project)
 * **Member 1 (Interfaces & Profile Verification — Due Day 4):**
   * Maintain `vision/base_accelerator.py` defining `infer(tensor)` and `infer_async(tensor)` so real KV260/Hailo adapters drop in cleanly later. **[DONE]**
   * Document exact stage function signatures in `README.md`. **[DONE]**
-* **Member 2 (Vision Stages — Due Day 6):**
+* **Member 2 (Vision Stages — Due Day 6):** **[DONE]**
   * **No training, export, or dataset collection:** `cap_fp32.onnx` and `cap_int8.onnx` (dynamic `QUInt8`) are already in `models/`.
-  * Implement `preprocess.py`, `postprocess.py`, and `decision.py` (outputs `"CAP_OK"` (PASS) or `"NO_CAP_DEFECT"` (REJECT)); match `docs/reference_preprocess.py` and `data/golden/expected_outputs.json`.
+  * Implemented `preprocess.py`, `postprocess.py`, and `decision.py` (outputs `"CAP_OK"` (PASS) or `"NO_CAP_DEFECT"` (REJECT)), verified 100% against `docs/reference_preprocess.py` and `data/golden/expected_outputs.json`.
 * **Member 3 (`SimulatedAccelerator` Wrapper — Due Day 6):** **[DONE]**
   * `pipelines/simulated_accelerator.py` inherits from `BaseAccelerator`, accepts `profile_name` (`"kv260_dpu"` or `"rpi5_hailo8"`) and `use_cache`, reads timings from `hardware_profiles.json`, runs the ONNX model functionally, and enforces the single-accelerator `threading.Lock()` + calibrated DMA/PCIe transfer delays.
 * **Member 4 (SimPy Architecture Skeleton — Due Day 6):**
@@ -161,8 +161,8 @@ Your Pipeline (Unchanged in Larger Project)
   * **`config1_seq_cpu.py`:** Sequential CPU-only baseline (runs one frame completely before starting the next).
   * **`config2_seq_accel.py`:** Sequential CPU + Accelerator (accepts `--profile kv260_dpu` or `--profile rpi5_hailo8`, including Host $\leftrightarrow$ Accelerator transfer overhead).
   * Both loop the 62 images in `data/sample_images/` up to **100 frames per trial**.
-* **Member 2 (Quantization Accuracy Check — Days 8–12 | Due Dec 9):**
-  * Run `cap_fp32.onnx` vs. `cap_int8.onnx` on the 62 labeled images (`data/sample_labels.json`) and record Precision, Recall, mAP@50, and `CAP_OK` / `NO_CAP_DEFECT` decision accuracy.
+* **Member 2 (Quantization Accuracy Check — Days 8–12 | Due Dec 9):** **[DONE]**
+  * Evaluated `cap_fp32.onnx` vs. `cap_int8.onnx` on all 62 labeled images (`benchmarks/evaluate_quantization.py`) and published Precision, Recall, F1, `mAP@50` (`98.09%` FP32 vs. `97.01%` INT8), `CAP_OK` / `NO_CAP_DEFECT` decision accuracy, 5 annotated parity samples (`docs/samples/`), and local `preprocess` (`3.17 ms`) vs. `postprocess` (`0.095 ms`) timings in `docs/quantization_results.md`.
 * **Member 4 (SimPy Models for Configs 1 & 2 — Days 9–12 | Due Dec 9):**
   * Implement sequential CPU and sequential CPU+Accelerator flows in `SimPy` for both `kv260_dpu` and `rpi5_hailo8`.
 * **Member 5 (Baseline Profiling & Bottleneck Report — Days 12–14 | Due Dec 11):**
@@ -236,6 +236,6 @@ Your Pipeline (Unchanged in Larger Project)
 * [ ] **CPU & Accelerator Utilization (%)** logged and plotted.
 * [ ] **Data-Transfer Overhead (AXI DMA / PCIe)** explicitly quantified.
 * [ ] **Memory Consumption (MB)** and **Estimated Energy (J/image)** reported.
-* [ ] **Detection Accuracy (FP32 vs. INT8)** measured on the YOLO26n cap-detection model.
+* [x] **Detection Accuracy (FP32 vs. INT8)** measured on the YOLO26n cap-detection model (`docs/quantization_results.md`).
 * [ ] **Validated SimPy Model** checked against measured pipeline execution.
 * [x] **Clean `BaseAccelerator` Interface** (`infer()` + `infer_async()`) ready for drop-in VART (KV260) and HailoRT (RPi 5) deployment in the larger project.

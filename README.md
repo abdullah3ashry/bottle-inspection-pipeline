@@ -29,12 +29,13 @@ bottle-inspection-pipeline/
 │   ├── PROJECT_DECISIONS_AND_EXPLANATIONS.md # Plain-English architecture & thesis guide
 │   ├── TEAM_MEMBER_PLAYBOOKS.md             # Step-by-step weekly tasks per member
 │   ├── TEAM_ROLES_AND_CONTRIBUTIONS.md      # Role rationale & dependency map
+│   ├── quantization_results.md              # Week 2 FP32 vs. INT8 accuracy & CPU timing report
 │   ├── reference_preprocess.py              # Reference pre/post-processing recipe from the model handoff
 │   ├── figures/                             # Generated publication figures (plot_results.py)
 │   └── samples/                             # Annotated sample detections
 ├── models/                           # YOLO26n: cap_best.pt, cap_fp32.onnx, cap_int8.onnx
 ├── vision/
-│   ├── __init__.py                   # Exports BaseAccelerator
+│   ├── __init__.py                   # Exports BaseAccelerator, preprocess, postprocess, decide
 │   ├── base_accelerator.py           # Abstract BaseAccelerator: infer() + infer_async()
 │   ├── preprocess.py                 # Gray conversion, letterbox, normalization, 3-channel replicate
 │   ├── postprocess.py                # NMS-free [1, 300, 6] confidence filter & coordinate rescale
@@ -51,6 +52,7 @@ bottle-inspection-pipeline/
 │   └── architecture_sim.py           # Deterministic SimPy discrete-event model
 ├── benchmarks/
 │   ├── __init__.py
+│   ├── evaluate_quantization.py      # Reproducible FP32 vs. INT8 accuracy, samples & timing
 │   ├── metrics_logger.py             # Per-frame timing, RSS memory & utilization
 │   ├── run_experiments.py            # Automated multi-platform experiment runner
 │   ├── plot_results.py               # Publication-ready figure generator
@@ -202,8 +204,9 @@ See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for c
   * `data/sample_labels.json` rebuilt from `data/valid_labels/` (both classes represented).
   * `vision/base_accelerator.py` with `infer()` + default `infer_async()`.
   * `pipelines/simulated_accelerator.py` implemented with cached replay + `_precise_wait` (measured 14.3 ms / 5.6 ms).
+  * **Member 2 Week 1 & Week 2 (`vision/` + Quantization Study):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` implemented and verified 100% against `data/golden/expected_outputs.json` (`0.05 px` max box diff); `benchmarks/evaluate_quantization.py` executed across all 62 V Cola images (`98.09%` FP32 vs. `97.01%` INT8 `mAP@50`, `0.9485` mean box IoU, `3.17 ms` `preprocess` vs. `0.095 ms` NMS-free `postprocess` = `33.5×` ratio), 5 side-by-side samples saved to `docs/samples/`, and full report published in [docs/quantization_results.md](docs/quantization_results.md).
 * **Next (Team Execution):**
-  * **Member 2:** Implement `vision/preprocess.py`, `postprocess.py`, `decision.py`; FP32 vs. INT8 accuracy in `docs/quantization_results.md`.
+  * **Member 2 (Week 3–4):** Functional parity check on Configs 3 & 4 vs. Config 1 + paper section.
   * **Member 3:** Configs 1–4 (`pipelines/`).
   * **Member 4:** `simulator/architecture_sim.py` skeleton → Configs 1–4 → `--sweep` (queue depth `{1, 2, 4, 8, 16}`).
   * **Member 5:** `benchmarks/metrics_logger.py` → `run_experiments.py` → `plot_results.py` → `demo.py`.
