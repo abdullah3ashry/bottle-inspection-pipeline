@@ -38,7 +38,7 @@ This log records key interface, calibration, and architectural choices made acro
 
 ---
 
-## DEC-006 — Dynamic INT8 Quantization Without Calibration Data (Week 1 Prep; re-applied to YOLO26n)
+## DEC-006 — Dynamic INT8 Quantization Without Calibration Data (Week 1 Prep) — *SUPERSEDED by DEC-014*
 * **Decision:** Generate `models/cap_int8.onnx` using `onnxruntime.quantization.quantize_dynamic(..., weight_type=QuantType.QUInt8)` instead of Ultralytics static `int8=True` export.
 * **Rationale:** Static INT8 export needs the calibration image set on the training machine (`data/data.yaml` points to a Google Drive path). Dynamic `QUInt8` weight quantization runs reliably on ONNX Runtime `CPUExecutionProvider` and enables FP32 vs. INT8 drift checks immediately. For YOLO26n: `9.41 MB` $\rightarrow$ `2.75 MB` (~3.4x), output still `[1, 300, 6]`. On-board deployment will use the vendor PTQ flows (Vitis AI / Hailo DFC) instead.
 
@@ -97,6 +97,20 @@ This log records key interface, calibration, and architectural choices made acro
 
 ---
 
+## DEC-014 — Upgrade `models/cap_int8.onnx` from Dynamic INT8 to Calibrated QDQ Static PTQ (Week 2)
+* **Decision:** Replaced calibration-free dynamic weight quantization (`quantize_dynamic`) with calibrated **Static Post-Training Quantization (`quantize_static`, `QuantFormat.QDQ`)** via `benchmarks/quantize_static_int8.py`, generating a `2.90 MB` `models/cap_int8.onnx` (`QUInt8` calibrated activations + per-channel `QInt8` `Conv` weights, `CalibrationMethod.MinMax`).
+* **Implementation Details:**
+  1. Uses `VColaCalibrationDataReader` feeding `data/sample_images/` through `vision.preprocess` (exact 4-step grayscale letterbox `[1, 3, 640, 640]` `float32` contract). *(On physical KV260 Vitis AI `.xmodel` and RPi 5 Hailo DFC `.hef` builds, calibration will run on the strictly separate 245-image `dataset_gray/train/` split so validation remains 100% held-out.)*
+  2. Runs `quant_pre_process(..., skip_symbolic_shape=True)` (avoiding ONNX Runtime `SymbolicShapeInference._infer_TopK` failure on YOLO26n's dual-`TopK` head).
+  3. Excludes 47 sensitive post-backbone nodes (`41` `/model.23/` final `1×1` output/coordinate-decode/`Concat_3`/dual-`TopK` nodes so `[0..640]` pixel boxes and `[0..1]` Sigmoid scores never share one 8-bit scale, plus `6` `C2PSA` `MatMul`/`Softmax` ops) while statically quantizing all 96 feature-extraction `Conv` layers.
+  4. Swept `MinMax` (`98.72%` `mAP@50`, `95.16%` frame accuracy), `Entropy` (`98.72%` `mAP@50`, `95.16%` frame accuracy), and `Percentile 99.99%` (`90.76%` `mAP@50`, `87.10%` frame accuracy — degrades due to clipping specular metallic can-rim peaks); selected `MinMax`.
+* **Verification & Accuracy Recovery (vs. Dynamic INT8):**
+  * **Frame decision accuracy (`conf >= 0.50`) recovered `+9.68%` from `85.48%` (`53/62`) to `95.16%` (`59/62`, matching FP32!)**, catching **`47/47` (`100%`) true defects** (`0` escaped defects) and raising **FP32-vs-INT8 verdict agreement from `87.10%` (`54/62`) to `96.77%` (`60/62`)**.
+  * **`mAP@50` rose from `97.01%` to `98.72%`** (`+1.70%`), mean matched box IoU rose from `0.9485` to **`0.9713`** (`1.38 px` mean shift), and mean confidence drift dropped **52.4%** (`0.0797` $\rightarrow$ **`0.0379`**).
+  * `SimulatedAccelerator` verified on `kv260_dpu` (`14.330 ms`, `(1, 300, 6)`) and `rpi5_hailo8` (`5.601 ms`, `(1, 300, 6)`). Full 3-way table: `docs/quantization_results.md`.
+
+---
+
 ## Project Progress & Next Roadmap
 
 ### Completed
@@ -105,7 +119,7 @@ This log records key interface, calibration, and architectural choices made acro
 * YOLO26n `models/cap_best.pt`, `models/cap_fp32.onnx`, `models/cap_int8.onnx`, `data/sample_images/` (62 V Cola images), and `data/sample_labels.json` prepared and verified (DEC-009).
 * `vision/base_accelerator.py` (`infer` + `infer_async`) and `pipelines/simulated_accelerator.py` (cached replay, `_precise_wait`) implemented and verified (DEC-010).
 * `docs/figures/`, `docs/samples/`, `benchmarks/results/` created.
-* **Member 2 (Week 1 & Week 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, `vision/decision.py`, and `vision/__init__.py` implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012); `benchmarks/evaluate_quantization.py`, 5 visual parity panels in `docs/samples/`, and `docs/quantization_results.md` completed (DEC-013).
+* **Member 2 (Week 1 & Week 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, `vision/decision.py`, and `vision/__init__.py` implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012); `benchmarks/evaluate_quantization.py`, `benchmarks/quantize_static_int8.py` (Static PTQ QDQ upgrade recovering `95.16%` frame accuracy & `98.72%` `mAP@50`, DEC-014), 5 visual parity panels in `docs/samples/`, and `docs/quantization_results.md` completed (DEC-013, DEC-014).
 
 ### Upcoming (Members 2–5)
 * **Member 2 (Week 3–4):** Verify Configs 3 & 4 frame-ordering/decision parity against Config 1 and write the YOLO26n Vision & Quantization Accuracy paper section.

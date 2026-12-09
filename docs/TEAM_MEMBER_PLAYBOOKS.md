@@ -98,7 +98,7 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
 
 1. **[DONE] Add files:** Custom trained YOLO26n weights are saved at `models/cap_best.pt` (`5.19 MB`), and 62 real V Cola validation images (`1440x1920`) + `data/sample_labels.json` (61 `cap_missing` boxes and 61 `cap_ok` boxes; 47 `NO_CAP_DEFECT` frames and 15 `CAP_OK` frames) are in `data/`.
 2. **[DONE] Export FP32 ONNX (static $640 \times 640$, NMS-free end-to-end head):** `models/cap_fp32.onnx` (`9.41 MB`, opset 18, output shape `(1, 300, 6)`) is exported and verified on `CPUExecutionProvider`.
-3. **[DONE] Export INT8 ONNX (to simulate KV260 Vitis AI / Hailo-8 quantization):** `models/cap_int8.onnx` (`2.75 MB`, `quantize_dynamic` with `QuantType.QUInt8`, output shape `(1, 300, 6)`) is generated and verified on `CPUExecutionProvider`.
+3. **[DONE] Export INT8 ONNX (to simulate KV260 Vitis AI / Hailo-8 quantization):** `models/cap_int8.onnx` (`2.90 MB`, calibrated Static PTQ `QuantFormat.QDQ` via `benchmarks/quantize_static_int8.py`, output shape `(1, 300, 6)`) is generated and verified on `CPUExecutionProvider`.
 4. **[DONE] How to implement `vision/preprocess.py` (4-Step Grayscale Contract):**
    * Signature: `preprocess(frame_bgr: np.ndarray) -> tuple[np.ndarray, float, tuple[int, int]]`
    * Steps inside the function (must match `docs/reference_preprocess.py`):
@@ -124,7 +124,7 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
 * **How to verify Week 1:** Run against `data/golden/` photos and `data/sample_images/` (which includes **both** `CAP_OK` and `NO_CAP_DEFECT` frames) and confirm boxes and decisions match `data/golden/expected_outputs.json` and `data/sample_labels.json`.
 
 ### Week 2: Quantization Accuracy & Local Timing Ratio [COMPLETE]
-> **Completed on `main` (`DEC-013`):** Automated in `benchmarks/evaluate_quantization.py` and published in [`docs/quantization_results.md`](quantization_results.md) (`98.09%` FP32 vs. `97.01%` INT8 `mAP@50`, `0.9485` mean box IoU, `3.17 ms` `preprocess` vs. `0.095 ms` NMS-free `postprocess` = `33.5×` ratio, and 5 side-by-side comparison panels in `docs/samples/`).
+> **Completed on `main` (`DEC-013`, `DEC-014`):** Automated in `benchmarks/quantize_static_int8.py` and `benchmarks/evaluate_quantization.py`, and published in [`docs/quantization_results.md`](quantization_results.md) (`98.09%` FP32 vs. `98.72%` Static PTQ INT8 `mAP@50`, `95.16%` frame decision accuracy on both, `96.77%` verdict agreement, `0.9713` mean box IoU, `2.72 ms` `preprocess` vs. `0.088 ms` NMS-free `postprocess` = `31.0×` ratio, and 5 side-by-side comparison panels in `docs/samples/`).
 
 1. **[DONE]** Run all 62 images in `data/sample_images/` through both `cap_fp32.onnx` and `cap_int8.onnx` (pixel `[x1, y1, x2, y2]` boxes and expected frame decisions are in `data/sample_labels.json`).
 2. **[DONE]** Draw bounding boxes on 5 sample images using `cv2.rectangle` and save them to `docs/samples/` to visually confirm parity.

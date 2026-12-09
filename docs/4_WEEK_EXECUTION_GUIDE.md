@@ -139,7 +139,7 @@ Your Pipeline (Unchanged in Larger Project)
   * Maintain `vision/base_accelerator.py` defining `infer(tensor)` and `infer_async(tensor)` so real KV260/Hailo adapters drop in cleanly later. **[DONE]**
   * Document exact stage function signatures in `README.md`. **[DONE]**
 * **Member 2 (Vision Stages — Due Day 6):** **[DONE]**
-  * **No training, export, or dataset collection:** `cap_fp32.onnx` and `cap_int8.onnx` (dynamic `QUInt8`) are already in `models/`.
+  * **No training, export, or dataset collection:** `cap_fp32.onnx` and calibrated Static PTQ `cap_int8.onnx` (`QuantFormat.QDQ`, `DEC-014`) are already in `models/`.
   * Implemented `preprocess.py`, `postprocess.py`, and `decision.py` (outputs `"CAP_OK"` (PASS) or `"NO_CAP_DEFECT"` (REJECT)), verified 100% against `docs/reference_preprocess.py` and `data/golden/expected_outputs.json`.
 * **Member 3 (`SimulatedAccelerator` Wrapper — Due Day 6):** **[DONE]**
   * `pipelines/simulated_accelerator.py` inherits from `BaseAccelerator`, accepts `profile_name` (`"kv260_dpu"` or `"rpi5_hailo8"`) and `use_cache`, reads timings from `hardware_profiles.json`, runs the ONNX model functionally, and enforces the single-accelerator `threading.Lock()` + calibrated DMA/PCIe transfer delays.
@@ -162,7 +162,7 @@ Your Pipeline (Unchanged in Larger Project)
   * **`config2_seq_accel.py`:** Sequential CPU + Accelerator (accepts `--profile kv260_dpu` or `--profile rpi5_hailo8`, including Host $\leftrightarrow$ Accelerator transfer overhead).
   * Both loop the 62 images in `data/sample_images/` up to **100 frames per trial**.
 * **Member 2 (Quantization Accuracy Check — Days 8–12 | Due Dec 9):** **[DONE]**
-  * Evaluated `cap_fp32.onnx` vs. `cap_int8.onnx` on all 62 labeled images (`benchmarks/evaluate_quantization.py`) and published Precision, Recall, F1, `mAP@50` (`98.09%` FP32 vs. `97.01%` INT8), `CAP_OK` / `NO_CAP_DEFECT` decision accuracy, 5 annotated parity samples (`docs/samples/`), and local `preprocess` (`3.17 ms`) vs. `postprocess` (`0.095 ms`) timings in `docs/quantization_results.md`.
+  * Evaluated `cap_fp32.onnx` vs. Static PTQ `cap_int8.onnx` (and historical Dynamic INT8) on all 62 labeled images (`benchmarks/quantize_static_int8.py`, `benchmarks/evaluate_quantization.py`) and published Precision, Recall, F1, `mAP@50` (`98.09%` FP32 vs. `98.72%` Static PTQ INT8), `95.16%` frame decision accuracy (`96.77%` agreement), 5 annotated parity samples (`docs/samples/`), and local `preprocess` (`2.72 ms`) vs. `postprocess` (`0.088 ms`) timings in `docs/quantization_results.md`.
 * **Member 4 (SimPy Models for Configs 1 & 2 — Days 9–12 | Due Dec 9):**
   * Implement sequential CPU and sequential CPU+Accelerator flows in `SimPy` for both `kv260_dpu` and `rpi5_hailo8`.
 * **Member 5 (Baseline Profiling & Bottleneck Report — Days 12–14 | Due Dec 11):**

@@ -1,6 +1,6 @@
 """Reproducible FP32 vs. INT8 quantization accuracy & stage-timing evaluator (Member 2 — Week 2).
 
-Evaluates ``models/cap_fp32.onnx`` and ``models/cap_int8.onnx`` across all 62
+Evaluates ``models/cap_fp32.onnx`` and ``models/cap_int8.onnx`` (Static PTQ QDQ) across all 62
 labeled V Cola images in ``data/sample_images/`` against ``data/sample_labels.json``,
 saves 5 side-by-side FP32-vs-INT8 annotated images in ``docs/samples/``, and
 exports raw metrics JSON to ``benchmarks/results/quantization_metrics.json``.
@@ -422,7 +422,7 @@ def save_visual_samples(
         p8 = int8_res["per_image"][fname]
 
         left = _draw_panel(img, "FP32 ONNX", p32["detections"], p32["decision"], p32["expected_decision"])
-        right = _draw_panel(img, "INT8 ONNX (QUInt8)", p8["detections"], p8["decision"], p8["expected_decision"])
+        right = _draw_panel(img, "INT8 ONNX (Static PTQ QDQ)", p8["detections"], p8["decision"], p8["expected_decision"])
 
         divider = np.full((left.shape[0], 12, 3), 240, dtype=np.uint8)
         combined = np.hstack([left, divider, right])

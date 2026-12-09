@@ -54,6 +54,7 @@ bottle-inspection-pipeline/
 ├── benchmarks/
 │   ├── __init__.py
 │   ├── evaluate_quantization.py      # Reproducible FP32 vs. INT8 accuracy, samples & timing
+│   ├── quantize_static_int8.py       # Calibrated QDQ Static PTQ generator for cap_int8.onnx
 │   ├── metrics_logger.py             # Per-frame timing, RSS memory & utilization
 │   ├── run_experiments.py            # Automated multi-platform experiment runner
 │   ├── plot_results.py               # Publication-ready figure generator
@@ -201,11 +202,11 @@ See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for c
 
 * **Completed:**
   * Repository scaffolded, Python `3.12.10` `.venv` verified with all `requirements.txt` packages.
-  * YOLO26n models in `models/`: `cap_best.pt` (5.2 MB), `cap_fp32.onnx` (9.4 MB, opset 18, static, NMS-free), `cap_int8.onnx` (2.8 MB, dynamic `QUInt8`); both ONNX models verified on `CPUExecutionProvider` with output `[1, 300, 6]`.
+  * YOLO26n models in `models/`: `cap_best.pt` (5.2 MB), `cap_fp32.onnx` (9.4 MB, opset 18, static, NMS-free), `cap_int8.onnx` (2.90 MB, calibrated Static PTQ `QuantFormat.QDQ`); both ONNX models verified on `CPUExecutionProvider` with output `[1, 300, 6]`.
   * `data/sample_labels.json` rebuilt from `data/valid_labels/` (both classes represented).
   * `vision/base_accelerator.py` with `infer()` + default `infer_async()`.
   * `pipelines/simulated_accelerator.py` implemented with cached replay + `_precise_wait` (measured 14.3 ms / 5.6 ms).
-  * **Member 2 Week 1 & Week 2 (`vision/` + Quantization Study):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` implemented and verified 100% against `data/golden/expected_outputs.json` (`0.05 px` max box diff); `benchmarks/evaluate_quantization.py` executed across all 62 V Cola images (`98.09%` FP32 vs. `97.01%` INT8 `mAP@50`, `0.9485` mean box IoU, `3.17 ms` `preprocess` vs. `0.095 ms` NMS-free `postprocess` = `33.5×` ratio), 5 side-by-side samples saved to `docs/samples/`, and full report published in [docs/quantization_results.md](docs/quantization_results.md).
+  * **Member 2 Week 1 & Week 2 (`vision/` + Quantization Study):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` implemented and verified 100% against `data/golden/expected_outputs.json` (`0.05 px` max box diff); `benchmarks/quantize_static_int8.py` + `benchmarks/evaluate_quantization.py` executed across all 62 V Cola images (`98.09%` FP32 vs. `98.72%` Static PTQ INT8 `mAP@50`, `95.16%` frame decision accuracy on both, `96.77%` FP32-vs-INT8 agreement, `0.9713` mean box IoU, `2.72 ms` `preprocess` vs. `0.088 ms` NMS-free `postprocess` = `31.0×` ratio), 5 side-by-side samples saved to `docs/samples/`, and full 3-way report published in [docs/quantization_results.md](docs/quantization_results.md).
 * **Next (Team Execution):**
   * **Member 2 (Week 3–4):** Functional parity check on Configs 3 & 4 vs. Config 1 + paper section.
   * **Member 3:** Configs 1–4 (`pipelines/`).
