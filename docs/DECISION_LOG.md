@@ -111,6 +111,15 @@ This log records key interface, calibration, and architectural choices made acro
 
 ---
 
+## DEC-015 — Canonical In-Repository Literature Archive, BibTeX & Hardware Provenance Index (`docs/references/`)
+* **Decision:** Created `docs/references/` as the single Git-tracked bibliographic home containing:
+  1. `docs/references/pdfs/` — 9 verified open-access PDFs (`24.47 MB` total, every file `< 10 MB`, `%PDF-1.x` $\dots$ `%%EOF` validated): `Karki_2026` (`arXiv:2607.13106`), `Jocher_2026` (`arXiv:2606.03748`), `Sapkota_2026` (`arXiv:2509.25164`), `Hidayatullah_2026` (`arXiv:2602.14582`), `Amin_2025` (`arXiv:2507.18174`), `Budak_2026` (*MDPI Applied Sciences* `16(21):10965`), `Ji_2026` (*MDPI Electronics* `15(19):4431`), `Pliatsios_2026` (*MDPI Computers* `15(2):103`), and `Ghoniya_2026` (*IJERT* `15(03)`, `IJERTV15IS030232`). Paywalled/copyrighted IEEE Xplore (`10.1109/ACCESS.2024.3404623`) and live vendor documentation portals (`PG338`, `UG1414`/`DS986`, Hailo Model Zoo, Sixfab RPi 5 AI HAT+ benchmark, Raspberry Pi PCIe Gen3 docs) are linked via persistent DOIs/URLs.
+  2. `docs/references/references.bib` — Drop-in Overleaf `IEEEtran`-compatible BibTeX bibliography (`15` `@article` / `@misc` entries with braced proper nouns and exact DOIs/arXiv IDs).
+  3. `docs/references/REFERENCE_INDEX.md` — Master paper-to-claim index plus a parameter-by-parameter **Hardware Profile Provenance Table** mapping every timing, power, and analytical equation in `config/hardware_profiles.json` to its exact citation key and URL/PDF.
+* **Rationale & Verification:** Keeps our thesis paper writing (Week 4 Overleaf integration) and calibration audit trail self-contained inside Git without scattering external links across docs, while respecting publisher copyright boundaries and keeping individual PDF sizes under `10 MB`. Cross-linked in `SESSION_HANDOFF.md`, `README.md`, `docs/BENCHMARK_CALIBRATION_DOC.md`, and `docs/MODEL_SHIFT_AND_LITERATURE_BASIS.md`.
+
+---
+
 ## Project Progress & Next Roadmap
 
 ### Completed
@@ -120,6 +129,7 @@ This log records key interface, calibration, and architectural choices made acro
 * `vision/base_accelerator.py` (`infer` + `infer_async`) and `pipelines/simulated_accelerator.py` (cached replay, `_precise_wait`) implemented and verified (DEC-010).
 * `docs/figures/`, `docs/samples/`, `benchmarks/results/` created.
 * **Member 2 (Week 1 & Week 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, `vision/decision.py`, and `vision/__init__.py` implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012); `benchmarks/evaluate_quantization.py`, `benchmarks/quantize_static_int8.py` (Static PTQ QDQ upgrade recovering `95.16%` frame accuracy & `98.72%` `mAP@50`, DEC-014), 5 visual parity panels in `docs/samples/`, and `docs/quantization_results.md` completed (DEC-013, DEC-014).
+* **Canonical References Archive (`docs/references/` COMPLETE):** 9 verified open-access PDFs in `docs/references/pdfs/`, Overleaf-ready `IEEEtran` `docs/references/references.bib`, and `docs/references/REFERENCE_INDEX.md` (with Hardware Profile Provenance Table) committed and cross-linked (DEC-015).
 
 ### Upcoming (Members 2–5)
 * **Member 2 (Week 3–4):** Verify Configs 3 & 4 frame-ordering/decision parity against Config 1 and write the YOLO26n Vision & Quantization Accuracy paper section.

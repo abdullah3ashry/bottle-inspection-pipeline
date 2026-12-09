@@ -24,14 +24,18 @@ bottle-inspection-pipeline/
 ├── docs/
 │   ├── 4_WEEK_EXECUTION_GUIDE.md            # Master 4-week timeline & deliverables
 │   ├── BENCHMARK_CALIBRATION_DOC.md         # Calibration sources & methodology
-│   ├── DECISION_LOG.md                      # Architectural & interface decisions (DEC-001 … DEC-010)
-│   ├── MODEL_SHIFT_AND_LITERATURE_BASIS.md  # YOLOv8s -> YOLO26n shift + academic references
+│   ├── DECISION_LOG.md                      # Architectural & interface decisions (DEC-001 … DEC-015)
+│   ├── MODEL_SHIFT_AND_LITERATURE_BASIS.md  # YOLOv8n -> YOLO26n shift + academic references
 │   ├── PROJECT_DECISIONS_AND_EXPLANATIONS.md # Plain-English architecture & thesis guide
 │   ├── TEAM_MEMBER_PLAYBOOKS.md             # Step-by-step weekly tasks per member
 │   ├── TEAM_ROLES_AND_CONTRIBUTIONS.md      # Role rationale & dependency map
 │   ├── quantization_results.md              # Week 2 FP32 vs. INT8 accuracy & CPU timing report
 │   ├── reference_preprocess.py              # Reference pre/post-processing recipe from the model handoff
 │   ├── thesis_methodology_co_design_rationale_hardware_transition_plan.md # Co-design & physical board transition plan
+│   ├── references/                          # Canonical literature index, IEEEtran BibTeX & 9 open-access PDFs
+│   │   ├── REFERENCE_INDEX.md               # Paper-to-claim index + Hardware Profile Provenance Table
+│   │   ├── references.bib                   # Overleaf-ready IEEEtran BibTeX bibliography
+│   │   └── pdfs/                            # Verified open-access arXiv / MDPI / IJERT PDFs (<10 MB each)
 │   ├── figures/                             # Generated publication figures (plot_results.py)
 │   └── samples/                             # Annotated sample detections
 ├── models/                           # YOLO26n: cap_best.pt, cap_fp32.onnx, cap_int8.onnx
@@ -188,7 +192,7 @@ def save(self) -> None:
 | **Decision** | 0.2 ms | 0.1 ms |
 | **Power (Idle / CPU / Accel)** | 4.5 W / +3.0 W / +3.5 W | 3.0 W / +3.2 W / +2.5 W |
 
-See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for calibration methodology and cited references, and [docs/DECISION_LOG.md](docs/DECISION_LOG.md) for architectural decisions.
+See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for calibration methodology, [docs/references/REFERENCE_INDEX.md](docs/references/REFERENCE_INDEX.md) for the parameter-by-parameter provenance table, local PDFs, and Overleaf BibTeX ([docs/references/references.bib](docs/references/references.bib)), and [docs/DECISION_LOG.md](docs/DECISION_LOG.md) for architectural decisions.
 
 ---
 
