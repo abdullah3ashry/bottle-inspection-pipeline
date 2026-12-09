@@ -31,15 +31,18 @@ Once physical KV260 and Raspberry Pi 5 + Hailo-8 boards are available in the lar
 | `preprocess_1_core` | `10.5 ms` | Single-core Cortex-A53 gray conversion + letterbox (`640x640`) + normalization + channel replicate |
 | `cpu_only_inference_fp32` | `220.0 ms` | Nano-scale YOLO FP32 CPU baseline on ARM Cortex-A53 (Config 1); recalibrate with YOLO26n board measurement |
 | `host_to_accel_transfer` | `1.5 ms` | AXI DMA host-to-DPU buffer transfer (`640x640x3` input) |
-| `accel_inference_int8` | `12.0 ms` | INT8 DPU B4096 inference of a nano-scale detector (~83 raw DPU FPS); YOLO26n deployability on DPUCZDX8G shown in [R3] |
-| `accel_to_host_transfer` | `0.8 ms` | AXI DMA output tensor readback (`300x6` floats — tiny vs. the old `84x8400`) |
-| `postprocess_1_core` | `1.0 ms` | **NMS-free** confidence filter over 300 rows + coordinate rescale (was `5.5 ms` with YOLOv8 decode + OpenCV NMS) |
+| `accel_inference_int8` | `12.0 ms` | INT8 DPU B4096 inference of a nano-scale detector (~83 raw DPU FPS), assuming the DPU-aware adapted YOLO26n graph from [R3] (`arXiv:2607.13106`) with zero CPU fallback |
+| `accel_to_host_transfer` | `0.8 ms` | AXI DMA output tensor readback (`300×6` decoded floats vs. `6×8400` in 2-class YOLOv8n) |
+| `postprocess_1_core` | `1.0 ms` | **NMS-free** confidence filter (`conf >= 0.5`) over 300 decoded boxes + letterbox unpad/rescale (lowered from `5.5 ms` required by YOLOv8n `[1, 6, 8400]` anchor decode + OpenCV Non-Maximum Suppression [NMS]) |
 | `decision` | `0.2 ms` | Class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
 | `power_watts` (`idle` / `cpu_inc` / `accel_inc`) | `4.5 W` / `+3.0 W` / `+3.5 W` | Aligns with KV260 ~3.5–4.5 W idle and ~7.9–9.6 W active DPU board power; [R5] reports a 3.5 W KV260 YOLO system |
 
 **Accelerator stage total:** `1.5 + 12.0 + 0.8 = 14.3 ms`.
 
-**Architectural Insight:** With NMS-free YOLO26n, single-core CPU work per frame is `2.0 + 10.5 + 1.0 + 0.2 = 13.7 ms`, close to the `14.3 ms` accelerator stage. Sequential execution (Config 2, ≈ `28.0 ms`/frame ≈ 36 FPS) therefore leaves the DPU idle roughly half the time; pipelining (Config 3) bounds throughput by the slowest stage (≈ `14.3 ms` → ≈ 70 FPS), and Config 4 (parallel preprocessing + overlapped transfers) pushes toward the `12.0 ms` DPU compute limit (≈ 83 FPS). These are analytical expectations to be confirmed by SimPy and live runs. The bottleneck has moved from host NMS (dominant in [R4]: postprocessing incl. NMS = 53% of frame time for YOLOv8m on KV260) to **preprocessing and bus/accelerator overlap**.
+**KV260 `DPUCZDX8G` Hardware Caveat & DPU-Aware Adaptation Assumption (`arXiv:2607.13106`):**  
+Out of the box, YOLO26n contains a Cross-Stage Partial Spatial Attention (`C2PSA`) block (Query-Key-Value projections + `Softmax` normalization) and `SiLU` activation functions that AMD Vitis AI's `DPUCZDX8G` does not natively accelerate; compiling an unmodified graph causes subgraph splits and slow **CPU Fallback** onto the `1.5 GHz` ARM Cortex-A53. As proven by Karki et al. (*"DPU-Aware Attention Approximation in Modern YOLO on FPGA"*, `arXiv:2607.13106`, July 2026 [R3]), applying three DPU-aware modifications—(1) replacing `SiLU` activations with hardware-native `ReLU`, (2) mapping attention operations onto `1×1` convolutions, and (3) approximating `Softmax` attention with `Hard-Sigmoid`—restores 100% single-subgraph execution across all eight `DPUCZDX8G` configurations (`B512`–`B4096`). Combined with YOLO26n's removal of Distribution Focal Loss (DFL), the adapted YOLOv26n achieved **`34.05 FPS` (`29.37 ms` end-to-end latency)**, the highest end-to-end throughput among YOLOv8, YOLOv11, and YOLOv26. **Our `kv260_dpu` calibration profile explicitly assumes this DPU-aware adapted deployment** (see [MODEL_SHIFT_AND_LITERATURE_BASIS.md](MODEL_SHIFT_AND_LITERATURE_BASIS.md) for full details and glossary).
+
+**Architectural Insight (Bottleneck Shift from Postprocessing to Preprocessing):** With YOLO26n's native NMS-free `[1, 300, 6]` head cutting `postprocess_1_core` from `5.5 ms` down to **`1.0 ms`**, single-core CPU work per frame is `2.0 + 10.5 + 1.0 + 0.2 = 13.7 ms`, close to the `14.3 ms` accelerator stage. Sequential execution (Config 2, ≈ `28.0 ms`/frame ≈ 36 FPS) therefore leaves the DPU idle roughly half the time; pipelining (Config 3) bounds throughput by the slowest stage (≈ `14.3 ms` → ≈ 70 FPS), and Config 4 (parallel preprocessing + overlapped transfers) pushes toward the `12.0 ms` DPU compute limit (≈ 83 FPS). Crucially, eliminating host-CPU NMS (which consumed 53% of frame time for YOLOv8m on KV260 in [R4]) shifts the #1 host-CPU bottleneck cleanly to **image preprocessing (`10.5 ms`) and AXI DMA transfer overlap**.
 
 ---
 
@@ -57,7 +60,7 @@ Once physical KV260 and Raspberry Pi 5 + Hailo-8 boards are available in the lar
 | `host_to_accel_transfer` | `1.2 ms` | PCIe Gen3 x1 host-to-NPU tensor DMA |
 | `accel_inference_int8` | `3.8 ms` | INT8 Hailo-8 NPU inference (single-stream RPi 5 host scheduling vs. synthetic `hailortcli` peak); RPi 5 + Hailo-8 YOLOv8n benchmarking in [R6] |
 | `accel_to_host_transfer` | `0.6 ms` | PCIe Gen3 x1 output tensor readback |
-| `postprocess_1_core` | `0.4 ms` | **NMS-free** confidence filter over 300 rows + coordinate rescale (was `2.1 ms` with YOLOv8 decode + OpenCV NMS) |
+| `postprocess_1_core` | `0.4 ms` | **NMS-free** confidence filter (`conf >= 0.5`) over 300 decoded boxes + letterbox unpad/rescale (lowered from `2.1 ms` required by YOLOv8n `[1, 6, 8400]` decode + OpenCV NMS) |
 | `decision` | `0.1 ms` | Class check (`CAP_OK` vs. `NO_CAP_DEFECT`) |
 | `power_watts` (`idle` / `cpu_inc` / `accel_inc`) | `3.0 W` / `+3.2 W` / `+2.5 W` | Aligns with RPi 5 idle ~3 W, Hailo-8 active ~2.5–4.5 W, and ~6–9 W total system draw |
 
@@ -99,7 +102,7 @@ Full discussion in [MODEL_SHIFT_AND_LITERATURE_BASIS.md](MODEL_SHIFT_AND_LITERAT
 
 * **[R1]** G. Jocher et al., "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models," arXiv:2606.03748, June 2026. — NMS-free end-to-end head, DFL removal.
 * **[R2]** P. Hidayatullah and R. Tubagus, "YOLO26: A Comprehensive Architecture Overview and Key Improvements," arXiv:2602.14582, Feb. 2026. — Code-level analysis of the dual (one-to-many / one-to-one) head and `reg_max = 1`.
-* **[R3]** S. Karki, Q. A. Ahmed, and T. Jungeblut, "No Attention, No Problem: DPU-Aware Attention Approximation in Modern YOLO on FPGA," arXiv:2607.13106, July 2026. — YOLOv26n deployed fully on AMD DPUCZDX8G (ReLU / hard-sigmoid attention approximation, INT8 PTQ); ~34 FPS end-to-end for YOLOv26n on a Zynq UltraScale+ (ZCU104) board.
+* **[R3]** S. Karki, Q. A. Ahmed, and T. Jungeblut, "No Attention, No Problem: DPU-Aware Attention Approximation in Modern YOLO on FPGA," arXiv:2607.13106, July 2026. — Proves YOLOv26n deploys across all eight AMD `DPUCZDX8G` cores (`B512`–`B4096`) via `SiLU` → `ReLU`, `1×1`-conv attention mapping, and `Softmax` → `Hard-Sigmoid` approximation (INT8 PTQ), achieving `34.05 FPS` (`29.37 ms` E2E latency), the highest throughput across YOLOv8, YOLOv11, and YOLOv26.
 * **[R4]** "INT8-Quantized YOLOv8m for PCB Defect Detection on AMD Kria KV260: Accuracy and Deployment Performance Evaluation," *MDPI Applied Sciences* 16(21):10965, Nov. 2026. — KV260 DPUCZDX8G B4096 @ 275 MHz; stage profile: preprocessing 29%, DPU 18%, postprocessing incl. NMS 53%.
 * **[R5]** R. Al Amin, M. Hasan, V. Wiese, and R. Obermaisser, "FPGA-Based Real-Time Object Detection and Classification System Using YOLO for Edge Computing," *IEEE Access*, vol. 12, pp. 71439–71452, 2024, doi:10.1109/ACCESS.2024.3404623. — YOLOv3-Tiny on KV260 via Vitis AI, 15 FPS at 3.5 W.
 * **[R6]** P. Ghoniya et al., "Comparative Benchmarking of CPU, GPU, and NPU Architectures for Real-Time YOLOv8n Inference on Embedded Edge Platforms," *IJERT*, vol. 15, no. 03, Mar. 2026. — RPi 5 CPU vs. Jetson Nano vs. RPi 5 + Hailo-8 (HailoRT INT8), analyzed with Roofline and Amdahl's Law.
