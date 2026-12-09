@@ -31,6 +31,7 @@ bottle-inspection-pipeline/
 │   ├── TEAM_ROLES_AND_CONTRIBUTIONS.md      # Role rationale & dependency map
 │   ├── quantization_results.md              # Week 2 FP32 vs. INT8 accuracy & CPU timing report
 │   ├── reference_preprocess.py              # Reference pre/post-processing recipe from the model handoff
+│   ├── thesis_methodology_co_design_rationale_hardware_transition_plan.md # Co-design & physical board transition plan
 │   ├── figures/                             # Generated publication figures (plot_results.py)
 │   └── samples/                             # Annotated sample detections
 ├── models/                           # YOLO26n: cap_best.pt, cap_fp32.onnx, cap_int8.onnx
