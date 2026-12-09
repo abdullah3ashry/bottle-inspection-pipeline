@@ -60,6 +60,7 @@ bottle-inspection-pipeline/
 │   ├── plot_results.py               # Publication-ready figure generator
 │   └── results/                      # CSV / JSON experiment outputs
 ├── requirements.txt
+├── SESSION_HANDOFF.md                # Agent routing map, completed status & next tasks
 └── README.md
 ```
 
