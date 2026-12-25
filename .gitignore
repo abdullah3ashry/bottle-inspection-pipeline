@@ -24,3 +24,4 @@ docs/samples/*.png
 # OS files
 .DS_Store
 Thumbs.db
+benchmarks/results/demo/

@@ -1,6 +1,21 @@
-"""Configuration 1: Sequential CPU-only baseline pipeline (Member 3 — Week 2)."""
+"""Config 1: sequential CPU-only baseline (FP32)."""
+import time
+
+from pipelines import common as c
 
 
-def run(*args, **kwargs) -> None:
-    """Execute the sequential CPU-only cap-inspection baseline."""
-    raise NotImplementedError("TODO (Member 3): Implement Config 1 sequential CPU baseline.")
+def run(profile: str = "kv260_dpu", num_frames: int = 100) -> dict:
+    lat = c.load_profile(profile)["stage_latencies_ms"]
+    frames = c.load_frames()
+    outputs = c.cpu_outputs(frames)
+    logger = c.make_logger(profile, "config1", lat, accel_key=None)
+    for i in range(num_frames):
+        item = c.acquire_and_preprocess(frames, i, lat)
+        t0 = time.perf_counter()
+        c._precise_wait(lat["cpu_only_inference_fp32"] / 1000)
+        c.finish(item, outputs[i % len(frames)], t0, time.perf_counter(), 0.0, lat, logger)
+    return logger.save()
+
+
+if __name__ == "__main__":
+    c.cli(run)
