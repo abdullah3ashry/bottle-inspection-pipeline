@@ -51,7 +51,7 @@ def _precise_wait(duration_s: float) -> None:
     if duration_s > _SPIN_WINDOW_S:
         time.sleep(duration_s - _SPIN_WINDOW_S)
     while time.perf_counter() < deadline:
-        pass
+        time.sleep(0)  # yield the GIL so other pipeline threads can run
 
 
 def _resolve_path(path: str) -> str:
@@ -114,6 +114,8 @@ class SimulatedAccelerator(BaseAccelerator):
         # Output cache: tensor digest -> real (1, 300, 6) raw output.
         self._cache: dict[bytes, np.ndarray] = {}
         self._cache_lock = threading.Lock()
+        # Pre-warmed tensors looked up by identity, so no 4.9 MB hash per timed frame.
+        self._warm: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
         self.model_path = _resolve_path(model_path)
         if not os.path.exists(self.model_path):
@@ -143,6 +145,9 @@ class SimulatedAccelerator(BaseAccelerator):
         Runs outside the accelerator lock so cache misses never inflate the
         calibrated accelerator timing.
         """
+        warm = self._warm.get(id(input_tensor))
+        if warm is not None and warm[0] is input_tensor:
+            return warm[1]
         key = self._tensor_key(input_tensor)
         with self._cache_lock:
             cached = self._cache.get(key)
@@ -160,13 +165,14 @@ class SimulatedAccelerator(BaseAccelerator):
             Number of entries in the cache afterwards.
         """
         for tensor in tensors:
-            self._cached_output(tensor)
+            self._warm[id(tensor)] = (tensor, self._cached_output(tensor))
         return len(self._cache)
 
     def clear_cache(self) -> None:
         """Drop all cached outputs."""
         with self._cache_lock:
             self._cache.clear()
+            self._warm.clear()
 
     # ------------------------------------------------------------------ infer
     def infer(self, input_tensor: np.ndarray) -> tuple[np.ndarray, dict[str, float]]:
