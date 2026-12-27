@@ -56,7 +56,7 @@ You provide the **real industrial computational workload**. Instead of testing o
 
 ## Member 3: Pipeline & Concurrency Engineer
 
-> **Current Status:** `pipelines/simulated_accelerator.py` is **already implemented and verified on `main`** (with `threading.Lock()`, cached real-output replay + `_precise_wait()` hitting `14.3 ms` on `kv260_dpu` and `5.6 ms` on `rpi5_hailo8`, plus `use_cache=False` live mode and `BaseAccelerator.infer_async()`). Member 3 can proceed directly to Configs 1–4.
+> **Current Status (COMPLETE — `DEC-016`):** `pipelines/simulated_accelerator.py`, `pipelines/common.py`, and Configs 1–4 (`config1_seq_cpu.py` through `config4_async_opt.py` with `DoubleBufferedAccelerator`) are **implemented and verified on `main`** (`4.28 → 81.94 FPS` on `kv260_dpu`; `13.63 → 256.99 FPS` on `rpi5_hailo8`). Note that Config 4's simultaneous transfer/compute overlap remains a modeled assumption pending physical hardware verification.
 
 ### Why You Do What You Do
 * **Building `SimulatedAccelerator`:** This wrapper enforces real hardware constraints (a single physical accelerator `threading.Lock()` + exact calibrated H2D/inference/D2H delays free from laptop CPU inference inflation and Windows 15.6 ms timer overshoot) inside standard Python, allowing the whole team to test heterogeneous execution on ordinary laptops.
@@ -73,6 +73,8 @@ You build the **actual architectural optimizations** that the project is testing
 
 ## Member 4: Architecture Simulator (`SimPy`)
 
+> **Current Status (COMPLETE — `DEC-016`):** `simulator/architecture_sim.py` is **implemented and validated on `main`**, modeling Configs 1–4 and `--sweep` (`queue_depth` `{1, 2, 4, 8, 16}` + `workers` `{1..4}`) within **`0.00%–0.74%`** FPS error against the live Python pipelines. *(Optional extension: add the KV260 FPGA-preprocessing What-If sweep `10.5 ms` $\rightarrow$ `1.5 ms`.)*
+
 ### Why You Do What You Do
 * **Modeling the hardware in virtual time (`architecture_sim.py`):** Running Python on a Windows or macOS laptop introduces random background interruptions (**OS jitter**) and runs on an x86 CPU rather than an embedded ARM chip. `SimPy` eliminates host noise by simulating exact hardware resources (`4 ARM cores`, `1 bus`, `1 accelerator`) in deterministic virtual milliseconds with controlled Gaussian jitter (`4%`).
 * **Running Design-Space Sweeps (`--sweep`):** Testing 5 different queue depths ($1, 2, 4, 8, 16$) or testing a "what-if" scenario (moving grayscale + letterbox preprocessing from the ARM Cortex-A53 onto the KV260 FPGA fabric, cutting `10.5 ms` down to `1.5 ms`) takes seconds in `SimPy` and computes **CPU/Accelerator Utilization (%)** and **Estimated Energy per Frame (Joules)**.
@@ -83,6 +85,8 @@ You fulfill **Phase 5 (Software Performance Modeling)** of the research proposal
 ---
 
 ## Member 5: Benchmarking, Metrics & Report Lead
+
+> **Current Status (Code, Benchmarks, Plots & Demo COMPLETE — `DEC-016`):** `benchmarks/metrics_logger.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py` (`docs/figures/fig1`–`fig5`), and `demo.py` are **implemented and verified on `main`**. Remaining deliverable: formal Literature Review (`docs/references/`) + final paper/slide assembly.
 
 ### Why You Do What You Do
 * **Building `MetricsLogger` (`metrics_logger.py`):** Good computer architecture research requires disciplined, consistent measurement. By providing one shared thread-safe logging class, you guarantee that Configs 1–4 all record timestamps, RAM usage (`psutil`), and transfer overhead in the exact same format.
@@ -96,10 +100,10 @@ You turn the team's code into **verifiable research results**. You provide the W
 
 ## Quick Dependency Summary: Who Needs Whom?
 
-| Member | Depends On | Unblocks |
+| Member | Depends On | Unblocks / Status |
 | :--- | :--- | :--- |
-| **Member 1** | Nobody (Week 1 complete) | **Everyone** (Repo, `hardware_profiles.json`, `BaseAccelerator`) |
-| **Member 2** | Member 1 (repo & contracts) — **Weeks 1–2 Complete** | **Member 3** (`vision/` stages — **unblocked**) & **Member 5** (`docs/quantization_results.md` — **done**) |
-| **Member 3** | Member 1 (profiles — `SimulatedAccelerator` done), Member 2 (`vision/`), Member 5 (`MetricsLogger`) | **Member 5** (live benchmark data) & **Member 4** (validation baseline) |
-| **Member 4** | Member 1 (`hardware_profiles.json`) | **Member 5** (`simpy_results.csv` for validation & `{1, 2, 4, 8, 16}` sweep plots) |
-| **Member 5** | Member 1 (repo) for Week 1; Members 2, 3, 4 for Weeks 2–4 | **Member 3** (Week 2 bottleneck chart) & **Final Submission** (plots, `demo.py`, paper) |
+| **Member 1** | Nobody | **Complete** (Repo, `hardware_profiles.json`, `BaseAccelerator`, `docs/references/`, PR #1 merged) |
+| **Member 2** | Member 1 (repo & contracts) | **Complete** (`vision/` stages + Static PTQ + `docs/quantization_results.md`) |
+| **Member 3** | Member 1, Member 2, Member 5 (`MetricsLogger`) | **Complete** (`pipelines/common.py` + `SimulatedAccelerator` + Configs 1–4) |
+| **Member 4** | Member 1 (`hardware_profiles.json`) | **Complete** (`simulator/architecture_sim.py` + `--sweep` validated within `0.74%` FPS error) |
+| **Member 5** | Members 1–4 | **Code/Experiments/Plots/Demo Complete** (`metrics_logger.py`, `run_experiments.py`, `fig1`–`fig5`, `demo.py`); final Literature Review & paper assembly next |

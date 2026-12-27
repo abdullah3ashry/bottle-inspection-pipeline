@@ -1,5 +1,10 @@
 """Config 2: sequential CPU + accelerator (one frame at a time)."""
-import time
+import os
+import sys
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from pipelines import common as c
 from pipelines.simulated_accelerator import SimulatedAccelerator
@@ -13,9 +18,8 @@ def run(profile: str = "kv260_dpu", num_frames: int = 100) -> dict:
     logger = c.make_logger(profile, "config2", lat)
     for i in range(num_frames):
         item = c.acquire_and_preprocess(frames, i, lat)
-        t0 = time.perf_counter()
         raw, tm = accel.infer(item["tensor"])
-        c.finish(item, raw, t0, time.perf_counter(), tm["h2d_ms"] + tm["d2h_ms"], lat, logger)
+        c.finish(item, raw, tm["t_infer_start"], tm["t_infer_end"], tm["h2d_ms"] + tm["d2h_ms"], lat, logger)
     return logger.save()
 
 

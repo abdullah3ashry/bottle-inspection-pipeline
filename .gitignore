@@ -25,3 +25,7 @@ docs/samples/*.png
 .DS_Store
 Thumbs.db
 benchmarks/results/demo/
+
+# Local plugin API license notices
+.licenses/
+

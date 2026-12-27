@@ -1,7 +1,12 @@
 """Config 3: three threads connected by bounded queues."""
+import os
 import queue
+import sys
 import threading
-import time
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from pipelines import common as c
 from pipelines.simulated_accelerator import SimulatedAccelerator
@@ -22,9 +27,8 @@ def run(profile: str = "kv260_dpu", num_frames: int = 100, queue_depth: int = 4)
 
     def accel_worker():
         while (item := q_pre.get()) is not None:
-            t0 = time.perf_counter()
             raw, tm = accel.infer(item["tensor"])
-            q_post.put((item, raw, t0, time.perf_counter(), tm["h2d_ms"] + tm["d2h_ms"]))
+            q_post.put((item, raw, tm["t_infer_start"], tm["t_infer_end"], tm["h2d_ms"] + tm["d2h_ms"]))
         q_post.put(None)
 
     def post_worker():

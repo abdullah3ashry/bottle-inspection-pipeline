@@ -9,16 +9,21 @@ import argparse
 import glob
 import json
 import os
+import sys
 import time
 
 import cv2
 import onnxruntime
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from benchmarks.metrics_logger import MetricsLogger
 from pipelines.simulated_accelerator import _precise_wait
 from vision import decide, postprocess, preprocess
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = _REPO_ROOT
 PLATFORMS = ("kv260_dpu", "rpi5_hailo8")
 
 
@@ -67,6 +72,8 @@ def finish(item, raw, t_inf, t_inf_end, xfer_ms, lat, logger) -> None:
 def make_logger(platform, config, lat, accel_key="accel_inference_int8") -> MetricsLogger:
     logger = MetricsLogger(platform, config, os.environ.get("METRICS_DIR", "benchmarks/results"))
     logger.accel_busy_ms_per_frame = lat[accel_key] if accel_key else 0.0
+    logger.cpu_cores = load_profile(platform)["cpu"]["cores"]
+    logger.cpu_includes_infer = accel_key is None
     return logger
 
 

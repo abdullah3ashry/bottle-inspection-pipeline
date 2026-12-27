@@ -153,25 +153,29 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
   ```
   Confirm output shape is `(1, 300, 6)` and `total_accel_ms` is **$\approx 14.3\text{ ms}$** for `"kv260_dpu"` (`1.5 + 12.0 + 0.8`) and **$\approx 5.6\text{ ms}$** for `"rpi5_hailo8"` (`1.2 + 3.8 + 0.6`).
 
-### Week 2: Baseline Configurations (Configs 1 & 2)
-1. **`pipelines/config1_seq_cpu.py` (Sequential CPU-Only):**
+### Week 2: Baseline Configurations (Configs 1 & 2) [COMPLETE]
+> **Completed on `main` (`DEC-016`):** Implemented in `pipelines/common.py`, `pipelines/config1_seq_cpu.py`, and `pipelines/config2_seq_accel.py`, and verified across 3 trials × 100 frames (`4.28 FPS` / `35.62 FPS` on `kv260_dpu`; `13.63 FPS` / `92.22 FPS` on `rpi5_hailo8`).
+
+1. **[DONE] `pipelines/config1_seq_cpu.py` (Sequential CPU-Only):**
    * Loop over the 62 images in `data/sample_images/` (repeating in order to reach `num_frames=100` per trial).
    * For each frame, record `time.perf_counter()` before and after each stage: `cv2.imread` $\rightarrow$ `preprocess` $\rightarrow$ `CPU FP32 onnxruntime` (paced to `cpu_only_inference_fp32` if simulating target ARM CPU) $\rightarrow$ `postprocess` $\rightarrow$ `decide`.
    * Pass all timestamps to Member 5's `MetricsLogger.log_frame(...)`.
-2. **`pipelines/config2_seq_accel.py` (Sequential CPU + Accelerator):**
+2. **[DONE] `pipelines/config2_seq_accel.py` (Sequential CPU + Accelerator):**
    * Accept CLI argument `--profile` (`kv260_dpu` or `rpi5_hailo8`).
    * Warm up or run `SimulatedAccelerator(profile, use_cache=True).infer(tensor)` in a sequential loop over 100 frames.
    * **Verify:** No frame overlaps; `FPS` matches $\frac{1000}{T_{\text{acq}} + T_{\text{pre}} + T_{\text{transfer}} + T_{\text{infer}} + T_{\text{post}} + T_{\text{dec}}}$.
 
-### Week 3: Optimized Configurations (Configs 3 & 4)
-1. **`pipelines/config3_pipelined.py` (3-Stage Synchronous Pipeline):**
+### Week 3: Optimized Configurations (Configs 3 & 4) [COMPLETE]
+> **Completed on `main` (`DEC-016`):** Implemented in `pipelines/config3_pipelined.py` and `pipelines/config4_async_opt.py` (`DoubleBufferedAccelerator`), achieving `69.15 FPS` / `81.94 FPS` on `kv260_dpu` and `175.37 FPS` / `256.99 FPS` on `rpi5_hailo8`. *(Note: Config 4's simultaneous transfer/compute overlap remains a modeled assumption to verify on physical hardware.)*
+
+1. **[DONE] `pipelines/config3_pipelined.py` (3-Stage Synchronous Pipeline):**
    * Create two bounded queues: `q_pre = queue.Queue(maxsize=4)` and `q_post = queue.Queue(maxsize=4)`.
    * Launch 3 `threading.Thread` workers:
      * **Worker 1 (Preprocess):** Loads image (`cv2.imread`), runs `preprocess`, puts `(frame_id, tensor, ratio, pad, timestamps)` into `q_pre`. After frame 100, puts `None`.
      * **Worker 2 (Accelerator):** Loops `item = q_pre.get()`. If `item is None`, puts `None` into `q_post` and breaks. Otherwise runs `accel.infer(tensor)` and puts result into `q_post`.
      * **Worker 3 (Postprocess):** Loops `item = q_post.get()`. If `item is None`, breaks. Otherwise runs `postprocess` + `decide` and calls `logger.log_frame(...)`.
    * Call `.join()` on all 3 threads.
-2. **`pipelines/config4_async_opt.py` (Asynchronous + Multi-Worker CPU):**
+2. **[DONE] `pipelines/config4_async_opt.py` (Asynchronous + Multi-Worker CPU):**
    * Use `concurrent.futures.ThreadPoolExecutor(max_workers=2)` (or `3`, guided by Member 5's Week 2 bottleneck chart — note that with NMS-free YOLO26n, preprocessing is the dominant CPU stage!) for parallel CPU preprocessing so multiple ARM cores keep the accelerator fed.
    * Use `accel.infer_async(tensor)` / double-buffered transfer overlap where H2D transfer of Frame $N+1$ overlaps with inference of Frame $N$ (reducing blocking transfer time to `max(0, h2d_ms - overlap)`).
    * **Verify:** Config 4 achieves higher FPS and higher accelerator utilization than Config 3, and every frame's `decision` matches Config 1.
@@ -186,8 +190,10 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
 
 **Goal:** Build `simulator/architecture_sim.py` to deterministically model KV260 and RPi 5 + Hailo-8 latency, FPS, utilization, and energy in virtual time.
 
-### Week 1: Resource Skeleton
-* **File:** `simulator/architecture_sim.py`
+### Week 1: Resource Skeleton [COMPLETE]
+> **Completed on `main` (`DEC-016`):** `simulator/architecture_sim.py` implements Configs 1–4, `arm_cpu`/`bus`/`acc` resources, 4% Gaussian jitter (`seed=42`), energy calculation, and `--sweep` (`queue_depth` `{1, 2, 4, 8, 16}` + `workers` `{1..4}`), matching live pipeline FPS within `0.00%–0.74%`. *(Optional extension: add the KV260 FPGA-preprocessing What-If sweep `10.5 ms` $\rightarrow$ `1.5 ms`.)*
+
+* **[DONE] File:** `simulator/architecture_sim.py`
 * **How to implement:**
   1. Load `config/hardware_profiles.json` for a given `profile_name` (`kv260_dpu` or `rpi5_hailo8`).
   2. Create a `simpy.Environment()` and 3 hardware resources:
@@ -198,7 +204,7 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
      ```
   3. Write a helper `jitter(mean_ms, pct=0.04)` using `random.seed(42)` and `max(0.05, random.gauss(mean_ms, mean_ms * pct))` so simulations are realistic and reproducible (supported by *MDPI Computers* 15(2):103, 2026).
 
-### Week 2: Baseline Models (Configs 1 & 2)
+### Week 2: Baseline Models (Configs 1 & 2) [COMPLETE]
 * **Config 1 (Sequential CPU):** A single SimPy process loops `for i in range(num_frames):` requesting `arm_cpu` for `acquisition`, `preprocess_1_core`, `cpu_only_inference_fp32`, `postprocess_1_core`, and `decision` one after another.
 * **Config 2 (Sequential CPU + Accelerator):** Same single loop, but requests `arm_cpu` (acq + pre) $\rightarrow$ `bus` (H2D) $\rightarrow$ `accelerator` (INT8 infer) $\rightarrow$ `bus` (D2H) $\rightarrow$ `arm_cpu` (post + decision).
 * **Track metrics:** Accumulate `cpu_busy_ms`, `bus_busy_ms`, and `accel_busy_ms` around every `yield env.timeout(dt)` call.
@@ -208,7 +214,7 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
   * Energy per image (Joules; $T$ in ms, divided by $1000$ for seconds):
     $$E_{\text{frame}} = \frac{P_{\text{idle}} \cdot T_{\text{total}} + P_{\text{CPU,inc}} \cdot T_{\text{CPU,busy}} + P_{\text{accel,inc}} \cdot T_{\text{accel,busy}}}{1000 \cdot N_{\text{frames}}}$$
 
-### Week 3: Pipelined, Async & Design-Space Sweeps
+### Week 3: Pipelined, Async & Design-Space Sweeps [COMPLETE]
 1. **Config 3 (Pipelined):** Use `simpy.Store(env, capacity=queue_depth)` between 3 independent `env.process(...)` loops (Preprocess worker, Accelerator worker, Postprocess worker).
 2. **Config 4 (Async + Multi-Core + Double-Buffered):**
    * Spawn 2–3 Preprocess/Postprocess SimPy processes sharing `arm_cpu` (4 cores).
@@ -229,8 +235,10 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
 
 **Goal:** Build `metrics_logger.py`, `run_experiments.py`, `plot_results.py`, and `demo.py`, and lead the final results compilation.
 
-### Week 1: `MetricsLogger` Utility
-* **File:** `benchmarks/metrics_logger.py`
+### Week 1: `MetricsLogger` Utility [COMPLETE]
+> **Completed on `main` (`DEC-016`):** `benchmarks/metrics_logger.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py`, and `demo.py` are all implemented and verified (`master_summary.csv`, `simpy_results.csv`, and `docs/figures/fig1`–`fig5`).
+
+* **[DONE] File:** `benchmarks/metrics_logger.py`
 * **How to implement:**
   1. Class `MetricsLogger(platform: str, config_name: str, output_dir: str = "benchmarks/results")`.
   2. Method `log_frame(frame_id, t_acq_start, t_pre_start, t_pre_end, t_xfer_ms, t_infer_start, t_infer_end, t_post_start, t_post_end, decision)`:
@@ -240,25 +248,25 @@ Then open the GitHub repository in your browser, click **Compare & pull request*
      * Write per-frame CSV to `benchmarks/results/{platform}_{config_name}_frames.csv` using `pandas.DataFrame(self.records).to_csv(...)`.
      * Compute and write summary JSON (`avg_e2e_ms`, `p95_e2e_ms`, `avg_infer_ms`, `avg_xfer_ms`, `fps`, `accel_util_pct`, `peak_mem_mb`).
 
-### Week 2: Baseline Profiling
+### Week 2: Baseline Profiling [COMPLETE]
 * Run Member 3's `config1_seq_cpu.py` and `config2_seq_accel.py` for both `kv260_dpu` and `rpi5_hailo8` (62 images looped to 100 frames each).
 * Plot a **Stage Breakdown Stacked Bar Chart** (`Acquire`, `Preprocess`, `Transfer`, `Inference`, `Postprocess`) and share it with Member 3 to guide Config 4's thread allocation.
 
-### Week 3: Automated Experiment Runner
+### Week 3: Automated Experiment Runner [COMPLETE]
 * **File:** `benchmarks/run_experiments.py`
 * **How to implement:**
   1. Loop over `platforms = ["kv260_dpu", "rpi5_hailo8"]` and `configs = ["config1", "config2", "config3", "config4"]`.
   2. Run each Python pipeline (3 trials per config, 100 frames per trial — looping the 62 V Cola images) and run Member 4's `architecture_sim.py` (including `--sweep` over `{1, 2, 4, 8, 16}`).
   3. Aggregate all averages into `benchmarks/results/master_summary.csv`.
 
-### Week 4: Publication Plots & Live Demo
-1. **`benchmarks/plot_results.py`:** Read `master_summary.csv`, `simpy_results.csv`, and `*_frames.csv` to save 5 high-resolution (300 DPI) PNGs in `docs/figures/`:
+### Week 4: Publication Plots & Live Demo [COMPLETE]
+1. **[DONE] `benchmarks/plot_results.py`:** Read `master_summary.csv`, `simpy_results.csv`, and `*_frames.csv` to save 5 high-resolution (300 DPI) PNGs in `docs/figures/`:
    * `fig1_latency_comparison.png`: Grouped bar chart of End-to-End Latency vs. Inference Latency (Configs 1–4, both platforms).
    * `fig2_fps_scaling.png`: Throughput (FPS) scaling across Configs 1–4 (KV260 vs. RPi 5 + Hailo-8).
    * `fig3_gantt_overlap.png`: Horizontal bar Gantt chart (`plt.barh`) of 5 consecutive frames in Config 2 vs. Config 4 showing stage overlap.
    * `fig4_util_energy.png`: Dual-panel chart of Accelerator Utilization (%) and Energy per Frame (mJ).
    * `fig5_simpy_validation_sweep.png`: SimPy vs. Measured error bars + Queue-Depth (`{1, 2, 4, 8, 16}`) / FPGA-Preprocessing sweep curves.
-2. **`demo.py` (Owned by Member 5):** A 1-command script (`python demo.py`) that runs 20 sample V Cola can images through Config 1 vs. Config 4 for both platforms and prints a clean live comparison table (FPS, Speedup, `CAP_OK` / `NO_CAP_DEFECT` Decisions) in the VS Code terminal.
+2. **[DONE] `demo.py` (Owned by Member 5):** A 1-command script (`python demo.py`) that runs 20 sample V Cola can images through Config 1 vs. Config 4 for both platforms and prints a clean live comparison table (FPS, Speedup, Latency, Utilization, and sample `CAP_OK` / `NO_CAP_DEFECT` Decisions) in the VS Code terminal.
 3. Compile the **Experimental Results, Bottleneck Analysis, and Final Slides/Paper** with Members 1–4.
 
 ---

@@ -1,12 +1,20 @@
 """Config 4: parallel preprocessing + async, double-buffered accelerator.
 
-Assumption: the board can transfer frame N+1 while it computes frame N.
-The bus is modeled as half-duplex (one transfer at a time).
+Assumption: the board can overlap bus transfer for frame N+1 with accelerator
+compute for frame N (half-duplex bus: one transfer at a time). This hardware
+concurrency assumption still needs to be verified on physical KV260 and
+Raspberry Pi 5 + Hailo-8 boards.
 """
+import os
 import queue
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from pipelines import common as c
 from pipelines.simulated_accelerator import SimulatedAccelerator, _precise_wait
@@ -15,20 +23,51 @@ from pipelines.simulated_accelerator import SimulatedAccelerator, _precise_wait
 class DoubleBufferedAccelerator(SimulatedAccelerator):
     """Separate locks for the bus and the compute unit, two frames in flight."""
 
-    def __init__(self, profile_name: str) -> None:
-        super().__init__(profile_name)
+    def __init__(
+        self,
+        profile_name: str,
+        model_path: str = "models/cap_int8.onnx",
+        use_cache: bool = True,
+    ) -> None:
+        super().__init__(profile_name, model_path=model_path, use_cache=use_cache)
         self._bus, self._compute = threading.Lock(), threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=2)
 
     def infer(self, input_tensor):
-        t0 = time.perf_counter()
-        raw = self._cached_output(input_tensor)
-        for lock, ms in ((self._bus, self.h2d_ms), (self._compute, self.infer_ms),
-                         (self._bus, self.d2h_ms)):
-            with lock:
-                _precise_wait(ms / 1000)
-        return raw, {"h2d_ms": self.h2d_ms, "infer_ms": self.infer_ms, "d2h_ms": self.d2h_ms,
-                     "total_accel_ms": (time.perf_counter() - t0) * 1000}
+        if self.use_cache:
+            raw = self._cached_output(input_tensor)
+            with self._bus:
+                t_start = time.perf_counter()
+                _precise_wait(self.h2d_ms / 1000.0)
+            with self._compute:
+                t_infer_start = time.perf_counter()
+                _precise_wait(self.infer_ms / 1000.0)
+                t_infer_end = time.perf_counter()
+            with self._bus:
+                _precise_wait(self.d2h_ms / 1000.0)
+                t_end = time.perf_counter()
+        else:
+            with self._bus:
+                t_start = time.perf_counter()
+                _precise_wait(self.h2d_ms / 1000.0)
+            with self._compute:
+                t_infer_start = time.perf_counter()
+                raw = self._run_session(input_tensor)
+                remaining_infer = (self.infer_ms / 1000.0) - (time.perf_counter() - t_infer_start)
+                _precise_wait(remaining_infer)
+                t_infer_end = time.perf_counter()
+            with self._bus:
+                _precise_wait(self.d2h_ms / 1000.0)
+                t_end = time.perf_counter()
+
+        return raw, {
+            "h2d_ms": self.h2d_ms,
+            "infer_ms": (t_infer_end - t_infer_start) * 1000.0,
+            "d2h_ms": self.d2h_ms,
+            "total_accel_ms": (t_end - t_start) * 1000.0,
+            "t_infer_start": t_infer_start,
+            "t_infer_end": t_infer_end,
+        }
 
     def infer_async(self, input_tensor):
         return self._pool.submit(self.infer, input_tensor)
@@ -37,11 +76,12 @@ class DoubleBufferedAccelerator(SimulatedAccelerator):
         self._pool.shutdown(wait=True)
 
 
-def run(profile: str = "kv260_dpu", num_frames: int = 100, workers: int = 2) -> dict:
+def run(profile: str = "kv260_dpu", num_frames: int = 100, workers: int = 2, use_cache: bool = True) -> dict:
     lat = c.load_profile(profile)["stage_latencies_ms"]
     frames = c.load_frames()
-    accel = DoubleBufferedAccelerator(profile)
-    accel.warmup_cache(t for t, _, _ in frames)
+    accel = DoubleBufferedAccelerator(profile, use_cache=use_cache)
+    if use_cache:
+        accel.warmup_cache(t for t, _, _ in frames)
     logger = c.make_logger(profile, "config4", lat)
     pre_q, inflight = queue.Queue(4), queue.Queue(2)  # futures, kept in frame order
     pool = ThreadPoolExecutor(max_workers=workers)
@@ -54,16 +94,16 @@ def run(profile: str = "kv260_dpu", num_frames: int = 100, workers: int = 2) -> 
     def submitter():
         while (fut := pre_q.get()) is not None:
             item = fut.result()
-            inflight.put((item, time.perf_counter(), accel.infer_async(item["tensor"])))
+            inflight.put((item, accel.infer_async(item["tensor"])))
         inflight.put(None)
 
     threads = [threading.Thread(target=f, daemon=True) for f in (producer, submitter)]
     for t in threads:
         t.start()
     while (msg := inflight.get()) is not None:
-        item, t0, fut = msg
+        item, fut = msg
         raw, tm = fut.result()
-        c.finish(item, raw, t0, time.perf_counter(), tm["h2d_ms"] + tm["d2h_ms"], lat, logger)
+        c.finish(item, raw, tm["t_infer_start"], tm["t_infer_end"], tm["h2d_ms"] + tm["d2h_ms"], lat, logger)
     for t in threads:
         t.join()
     pool.shutdown()

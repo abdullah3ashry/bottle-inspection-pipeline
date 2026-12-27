@@ -18,6 +18,8 @@ class MetricsLogger:
         self.output_dir = output_dir if os.path.isabs(output_dir) else os.path.join(_ROOT, output_dir)
         self.records: list[dict] = []
         self.accel_busy_ms_per_frame = 0.0
+        self.cpu_cores: int = 4
+        self.cpu_includes_infer: bool = False
         self.peak_mem_mb = 0.0
         self._process = psutil.Process()
         self._lock = threading.Lock()
@@ -31,6 +33,7 @@ class MetricsLogger:
             self.peak_mem_mb = max(self.peak_mem_mb, mem)
             self.records.append({
                 "frame_id": frame_id, "t_start": t_acq_start, "t_end": t_post_end,
+                "t_infer_start": t_infer_start, "t_infer_end": t_infer_end,
                 "acq_ms": (t_pre_start - t_acq_start) * 1000,
                 "pre_ms": (t_pre_end - t_pre_start) * 1000,
                 "xfer_ms": t_xfer_ms,
@@ -46,6 +49,9 @@ class MetricsLogger:
         os.makedirs(self.output_dir, exist_ok=True)
         df = pd.DataFrame(self.records).sort_values("frame_id")
         total_s = df["t_end"].max() - df["t_start"].min()
+        cpu_busy_ms = float(df["acq_ms"].sum() + df["pre_ms"].sum() + df["post_ms"].sum()) + (
+            float(df["infer_ms"].sum()) if self.cpu_includes_infer else 0.0
+        )
         summary = {
             "platform": self.platform, "config": self.config_name, "frames": len(df),
             "fps": len(df) / total_s,
@@ -53,6 +59,7 @@ class MetricsLogger:
             "p95_e2e_ms": float(np.percentile(df["e2e_ms"], 95)),
             "avg_infer_ms": df["infer_ms"].mean(),
             "avg_xfer_ms": df["xfer_ms"].mean(),
+            "cpu_util_pct": 100.0 * cpu_busy_ms / (self.cpu_cores * total_s * 1000.0),
             "accel_util_pct": 100 * self.accel_busy_ms_per_frame * len(df) / (total_s * 1000),
             "peak_mem_mb": self.peak_mem_mb}
         stem = os.path.join(self.output_dir, f"{self.platform}_{self.config_name}")

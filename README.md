@@ -47,7 +47,8 @@ bottle-inspection-pipeline/
 │   └── decision.py                   # CAP_OK / NO_CAP_DEFECT classification
 ├── pipelines/
 │   ├── __init__.py
-│   ├── simulated_accelerator.py      # Timing-calibrated ONNX accelerator wrapper (cached replay)
+│   ├── common.py                     # Shared stage loading, timing, and CLI helpers for Configs 1–4
+│   ├── simulated_accelerator.py      # Timing-calibrated ONNX accelerator wrapper (cached replay + live)
 │   ├── config1_seq_cpu.py            # Sequential CPU-only baseline
 │   ├── config2_seq_accel.py          # Sequential CPU + Accelerator
 │   ├── config3_pipelined.py          # 3-stage bounded-queue pipeline
@@ -59,16 +60,17 @@ bottle-inspection-pipeline/
 │   ├── __init__.py
 │   ├── evaluate_quantization.py      # Reproducible FP32 vs. INT8 accuracy, samples & timing
 │   ├── quantize_static_int8.py       # Calibrated QDQ Static PTQ generator for cap_int8.onnx
-│   ├── metrics_logger.py             # Per-frame timing, RSS memory & utilization
+│   ├── metrics_logger.py             # Per-frame timing, RSS memory, CPU & accelerator utilization
 │   ├── run_experiments.py            # Automated multi-platform experiment runner
 │   ├── plot_results.py               # Publication-ready figure generator
 │   └── results/                      # CSV / JSON experiment outputs
+├── demo.py                           # 1-command Config 1 vs. Config 4 live comparison demo
 ├── requirements.txt
 ├── SESSION_HANDOFF.md                # Agent routing map, completed status & next tasks
 └── README.md
 ```
 
-Acquisition is performed inline with `cv2.imread` inside each pipeline config (no separate acquisition module). `demo.py` will be added at the repo root by Member 5 in Week 4.
+Acquisition is performed inline inside `pipelines/common.py` (preloading `cv2.imread` + calibrated `acquisition` stage timing). Run `python demo.py` at the repo root for a 20-frame live Config 1 vs. Config 4 comparison across both platforms.
 
 ---
 
@@ -172,8 +174,9 @@ def log_frame(
     decision: str,
 ) -> None:
 
-def save(self) -> None:
+def save(self) -> dict:
 ```
+*(Logs `t_infer_start`/`t_infer_end` per frame and exports `{platform}_{config}_frames.csv` + `{platform}_{config}_summary.json` including `fps`, `avg_e2e_ms`, `p95_e2e_ms`, `avg_infer_ms`, `avg_xfer_ms`, `cpu_util_pct`, `accel_util_pct`, and `peak_mem_mb`.)*
 
 ---
 
@@ -209,11 +212,13 @@ See [docs/BENCHMARK_CALIBRATION_DOC.md](docs/BENCHMARK_CALIBRATION_DOC.md) for c
   * Repository scaffolded, Python `3.12.10` `.venv` verified with all `requirements.txt` packages.
   * YOLO26n models in `models/`: `cap_best.pt` (5.2 MB), `cap_fp32.onnx` (9.4 MB, opset 18, static, NMS-free), `cap_int8.onnx` (2.90 MB, calibrated Static PTQ `QuantFormat.QDQ`); both ONNX models verified on `CPUExecutionProvider` with output `[1, 300, 6]`.
   * `data/sample_labels.json` rebuilt from `data/valid_labels/` (both classes represented).
-  * `vision/base_accelerator.py` with `infer()` + default `infer_async()`.
-  * `pipelines/simulated_accelerator.py` implemented with cached replay + `_precise_wait` (measured 14.3 ms / 5.6 ms).
-  * **Member 2 Week 1 & Week 2 (`vision/` + Quantization Study):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` implemented and verified 100% against `data/golden/expected_outputs.json` (`0.05 px` max box diff); `benchmarks/quantize_static_int8.py` + `benchmarks/evaluate_quantization.py` executed across all 62 V Cola images (`98.09%` FP32 vs. `98.72%` Static PTQ INT8 `mAP@50`, `95.16%` frame decision accuracy on both, `96.77%` FP32-vs-INT8 agreement, `0.9713` mean box IoU, `2.72 ms` `preprocess` vs. `0.088 ms` NMS-free `postprocess` = `31.0×` ratio), 5 side-by-side samples saved to `docs/samples/`, and full 3-way report published in [docs/quantization_results.md](docs/quantization_results.md).
-* **Next (Team Execution):**
-  * **Member 2 (Week 3–4):** Functional parity check on Configs 3 & 4 vs. Config 1 + paper section.
-  * **Member 3:** Configs 1–4 (`pipelines/`).
-  * **Member 4:** `simulator/architecture_sim.py` skeleton → Configs 1–4 → `--sweep` (queue depth `{1, 2, 4, 8, 16}`).
-  * **Member 5:** `benchmarks/metrics_logger.py` → `run_experiments.py` → `plot_results.py` → `demo.py`.
+  * **Member 2 (`vision/` + Quantization Study):** `vision/preprocess.py`, `vision/postprocess.py`, and `vision/decision.py` implemented and verified 100% against `data/golden/expected_outputs.json` (`0.05 px` max box diff); `benchmarks/quantize_static_int8.py` + `benchmarks/evaluate_quantization.py` executed across all 62 V Cola images (`98.09%` FP32 vs. `98.72%` Static PTQ INT8 `mAP@50`, `95.16%` frame decision accuracy on both, `96.77%` FP32-vs-INT8 agreement, `0.9713` mean box IoU, `2.72 ms` `preprocess` vs. `0.088 ms` NMS-free `postprocess` = `31.0×` ratio), 5 side-by-side samples saved to `docs/samples/`, and full 3-way report published in [docs/quantization_results.md](docs/quantization_results.md).
+  * **Member 3 (`pipelines/`):** `SimulatedAccelerator`, `pipelines/common.py`, and Configs 1–4 (`config1_seq_cpu.py` through `config4_async_opt.py` with `DoubleBufferedAccelerator`) implemented and verified (direct-script and module execution).
+  * **Member 4 (`simulator/architecture_sim.py`):** SimPy discrete-event model (`4` ARM cores, `1` bus, `1` accelerator, 4% Gaussian jitter) + `--sweep` over queue depths `{1, 2, 4, 8, 16}` and preprocessing workers `{1, 2, 3, 4}` implemented and validated within **`0.00%–0.74%`** FPS error against the live Python pipelines.
+  * **Member 5 (`benchmarks/` & `demo.py`):** `MetricsLogger` (thread-safe CSV/JSON export, `psutil` RSS, `cpu_util_pct`, `accel_util_pct`), `run_experiments.py` (3 trials × 100 frames per config per platform), `plot_results.py` (5 300-DPI figures saved in `docs/figures/`), and `demo.py` (`18.2×` speedup on `kv260_dpu`, `17.4×–17.5×` on `rpi5_hailo8`) executed and verified (`DEC-016`):
+    * `kv260_dpu`: Config 1 `4.28 FPS` (`233.75 ms` E2E) → Config 2 `35.62 FPS` (`28.05 ms`) → Config 3 `69.15 FPS` (`77.06 ms`) → Config 4 `81.94 FPS` (`102.73 ms`, `98.33%` accel util, `137.79 mJ/frame`).
+    * `rpi5_hailo8`: Config 1 `13.63 FPS` (`73.29 ms` E2E) → Config 2 `92.22 FPS` (`10.83 ms`) → Config 3 `175.37 FPS` (`31.17 ms`) → Config 4 `256.99 FPS` (`32.43 ms`, `97.66%` accel util, `37.81 mJ/frame`).
+* **Next (Remaining Deliverables):**
+  * Write the formal **Literature Review** using [`docs/references/REFERENCE_INDEX.md`](docs/references/REFERENCE_INDEX.md) and [`docs/references/references.bib`](docs/references/references.bib).
+  * Optional: Add the KV260 FPGA-preprocessing What-If sweep (`preprocess_1_core`: `10.5 ms` → `1.5 ms`) to `simulator/architecture_sim.py`.
+  * Assemble final IEEE-style paper, slides, and transition to physical KV260 / RPi 5 + Hailo-8 measurements in the follow-on thesis phase.

@@ -22,6 +22,7 @@ where real per-frame inference matters more than calibrated timing.
 import hashlib
 import json
 import os
+import sys
 import threading
 import time
 from collections.abc import Iterable
@@ -29,9 +30,12 @@ from collections.abc import Iterable
 import numpy as np
 import onnxruntime
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from vision.base_accelerator import BaseAccelerator
 
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CONFIG_PATH = os.path.join(_REPO_ROOT, "config", "hardware_profiles.json")
 
 # Windows' default timer resolution is ~15.6 ms, so time.sleep() alone can
@@ -192,20 +196,30 @@ class SimulatedAccelerator(BaseAccelerator):
             raw_output = self._cached_output(input_tensor)  # outside the timed lock
             with self._lock:
                 t_start = time.perf_counter()
-                _precise_wait(self.target_s)
+                _precise_wait(self.h2d_ms / 1000.0)
+                t_infer_start = time.perf_counter()
+                _precise_wait(self.infer_ms / 1000.0)
+                t_infer_end = time.perf_counter()
+                _precise_wait(self.d2h_ms / 1000.0)
                 total_accel_ms = (time.perf_counter() - t_start) * 1000.0
         else:
             with self._lock:
                 t_start = time.perf_counter()
+                _precise_wait(self.h2d_ms / 1000.0)
+                t_infer_start = time.perf_counter()
                 raw_output = self._run_session(input_tensor)
-                remaining = self.target_s - (time.perf_counter() - t_start)
-                _precise_wait(remaining)
+                remaining_infer = (self.infer_ms / 1000.0) - (time.perf_counter() - t_infer_start)
+                _precise_wait(remaining_infer)
+                t_infer_end = time.perf_counter()
+                _precise_wait(self.d2h_ms / 1000.0)
                 total_accel_ms = (time.perf_counter() - t_start) * 1000.0
 
         timing_dict = {
             "h2d_ms": self.h2d_ms,
-            "infer_ms": self.infer_ms,
+            "infer_ms": (t_infer_end - t_infer_start) * 1000.0,
             "d2h_ms": self.d2h_ms,
             "total_accel_ms": total_accel_ms,
+            "t_infer_start": t_infer_start,
+            "t_infer_end": t_infer_end,
         }
         return raw_output, timing_dict

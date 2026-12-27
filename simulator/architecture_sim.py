@@ -2,9 +2,14 @@
 import argparse
 import os
 import random
+import sys
 
 import pandas as pd
 import simpy
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from pipelines.common import PLATFORMS, ROOT, load_profile
 

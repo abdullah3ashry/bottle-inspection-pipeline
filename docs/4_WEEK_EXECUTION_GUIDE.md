@@ -143,10 +143,10 @@ Your Pipeline (Unchanged in Larger Project)
   * Implemented `preprocess.py`, `postprocess.py`, and `decision.py` (outputs `"CAP_OK"` (PASS) or `"NO_CAP_DEFECT"` (REJECT)), verified 100% against `docs/reference_preprocess.py` and `data/golden/expected_outputs.json`.
 * **Member 3 (`SimulatedAccelerator` Wrapper — Due Day 6):** **[DONE]**
   * `pipelines/simulated_accelerator.py` inherits from `BaseAccelerator`, accepts `profile_name` (`"kv260_dpu"` or `"rpi5_hailo8"`) and `use_cache`, reads timings from `hardware_profiles.json`, runs the ONNX model functionally, and enforces the single-accelerator `threading.Lock()` + calibrated DMA/PCIe transfer delays.
-* **Member 4 (SimPy Architecture Skeleton — Due Day 6):**
-  * Build `simulator/architecture_sim.py` so it reads **any** profile from `hardware_profiles.json` dynamically (`arm_cpu`, `bus`, `accelerator`).
-* **Member 5 (`MetricsLogger` Utility — Due Day 6):**
-  * Build `benchmarks/metrics_logger.py` to log per-frame stage timestamps and compute End-to-End Latency, Inference Latency, FPS, Transfer Overhead, Memory (`psutil`), and CPU/Accelerator Utilization.
+* **Member 4 (SimPy Architecture Skeleton — Due Day 6):** **[DONE]**
+  * Built `simulator/architecture_sim.py` reading profiles dynamically from `hardware_profiles.json` (`cpu`, `bus`, `accelerator`).
+* **Member 5 (`MetricsLogger` Utility — Due Day 6):** **[DONE]**
+  * Built `benchmarks/metrics_logger.py` logging per-frame stage timestamps, End-to-End Latency, Inference Latency, FPS, Transfer Overhead, Memory (`psutil`), and CPU/Accelerator Utilization.
 
 > **Week 1 Integration Checkpoint (Day 7 — Dec 4):**  
 > Member 1 merges all branches into `main`. Verify that running a sample V Cola image through `vision/` and `SimulatedAccelerator` works for both `"kv260_dpu"` and `"rpi5_hailo8"` profiles.
@@ -157,17 +157,16 @@ Your Pipeline (Unchanged in Larger Project)
 
 **Goal:** Establish baseline numbers for both platforms and identify the primary performance bottlenecks.
 
-* **Member 3 (Implement Configs 1 & 2 — Days 8–11 | Due Dec 8):**
+* **Member 3 (Implement Configs 1 & 2 — Days 8–11 | Due Dec 8):** **[DONE]**
   * **`config1_seq_cpu.py`:** Sequential CPU-only baseline (runs one frame completely before starting the next).
   * **`config2_seq_accel.py`:** Sequential CPU + Accelerator (accepts `--profile kv260_dpu` or `--profile rpi5_hailo8`, including Host $\leftrightarrow$ Accelerator transfer overhead).
   * Both loop the 62 images in `data/sample_images/` up to **100 frames per trial**.
 * **Member 2 (Quantization Accuracy Check — Days 8–12 | Due Dec 9):** **[DONE]**
   * Evaluated `cap_fp32.onnx` vs. Static PTQ `cap_int8.onnx` (and historical Dynamic INT8) on all 62 labeled images (`benchmarks/quantize_static_int8.py`, `benchmarks/evaluate_quantization.py`) and published Precision, Recall, F1, `mAP@50` (`98.09%` FP32 vs. `98.72%` Static PTQ INT8), `95.16%` frame decision accuracy (`96.77%` agreement), 5 annotated parity samples (`docs/samples/`), and local `preprocess` (`2.72 ms`) vs. `postprocess` (`0.088 ms`) timings in `docs/quantization_results.md`.
-* **Member 4 (SimPy Models for Configs 1 & 2 — Days 9–12 | Due Dec 9):**
-  * Implement sequential CPU and sequential CPU+Accelerator flows in `SimPy` for both `kv260_dpu` and `rpi5_hailo8`.
-* **Member 5 (Baseline Profiling & Bottleneck Report — Days 12–14 | Due Dec 11):**
-  * Run Configs 1 & 2 over 100 looped frames on both profiles.
-  * Generate a **Stage Breakdown Chart** comparing where time goes on KV260 (Cortex-A53 preprocessing `10.5 ms` vs. `14.3 ms` accelerator stage) vs. RPi 5 + Hailo-8 (PCIe + Python overhead vs. the `3.8 ms` NPU). With NMS-free YOLO26n, postprocessing is only `1.0 ms` / `0.4 ms`, so preprocessing is now the dominant CPU stage.
+* **Member 4 (SimPy Models for Configs 1 & 2 — Days 9–12 | Due Dec 9):** **[DONE]**
+  * Implemented sequential CPU and sequential CPU+Accelerator flows in `SimPy` for both `kv260_dpu` and `rpi5_hailo8`.
+* **Member 5 (Baseline Profiling & Bottleneck Report — Days 12–14 | Due Dec 11):** **[DONE]**
+  * Executed Configs 1 & 2 over 100 looped frames on both profiles inside `run_experiments.py` and generated stage/latency comparisons (`fig1_latency_comparison.png`). With NMS-free YOLO26n, postprocessing is only `1.0 ms` / `0.4 ms`, so preprocessing (`10.5 ms` KV260 / `3.2 ms` RPi 5) is the dominant CPU stage.
 
 > **Week 2 Integration Checkpoint (Day 14 — Dec 11):**  
 > Review the Bottleneck Report as a team and finalize the worker-thread allocation strategy for Configuration 4.
@@ -178,22 +177,18 @@ Your Pipeline (Unchanged in Larger Project)
 
 **Goal:** Implement Configurations 3 and 4, run SimPy design-space sweeps, and freeze the codebase.
 
-* **Member 3 (Implement Configs 3 & 4 — Days 15–19 | Due Dec 16):**
+* **Member 3 (Implement Configs 3 & 4 — Days 15–19 | Due Dec 16):** **[DONE]**
   * **`config3_pipelined.py` (Pipelined Execution):** Bounded `queue.Queue` stages overlapping Acquisition/Preprocess (Frame $N+1$), Accelerator Inference (Frame $N$), and Postprocess/Decision (Frame $N-1$).
-  * **`config4_async_opt.py` (Optimized Async & Workload Allocation):** Asynchronous accelerator submission (`infer_async`) with double-buffered transfers and multi-threaded CPU workers allocated to preprocessing so the DPU/Hailo stays continuously fed.
-* **Member 4 (SimPy Configs 3 & 4 + Design-Space Exploration — Days 15–19 | Due Dec 16):**
-  * Implement pipelined and async double-buffered models in `SimPy`.
-  * Run sweeps across both `kv260_dpu` and `rpi5_hailo8`:
-    * Queue depth ($1, 2, 4, 8, 16$) vs. End-to-End Latency and FPS.
-    * Preprocessing CPU threads ($1, 2, 3, 4$) vs. Accelerator Utilization.
-    * Estimated Energy per Image (Joules; $T$ values in ms):
-      $$E_{\text{frame}} = \frac{P_{\text{idle}} \cdot T_{\text{total}} + P_{\text{CPU,inc}} \cdot T_{\text{CPU,busy}} + P_{\text{accel,inc}} \cdot T_{\text{accel,busy}}}{1000 \cdot N_{\text{frames}}}$$
-* **Member 1 (Architectural Audit — Days 17–20 | Due Dec 17):**
-  * Review Configs 3 & 4 and SimPy resource limits to confirm realistic core counts and bus contention for both KV260 and RPi 5 + Hailo-8.
-* **Member 2 (Functional Verification — Days 15–20 | Due Dec 17):**
-  * Confirm Configs 3 & 4 produce identical `CAP_OK` / `NO_CAP_DEFECT` outputs and frame ordering as Config 1 (zero race conditions), using `SimulatedAccelerator(..., use_cache=False)` for a live parity run.
-* **Member 5 (Automated Experiment Runner — Days 16–20 | Due Dec 17):**
-  * Finalize `benchmarks/run_experiments.py` to execute all 4 configs across both platforms with one command and export CSV logs.
+  * **`config4_async_opt.py` (Optimized Async & Workload Allocation):** Asynchronous accelerator submission (`infer_async`) with double-buffered transfers (`DoubleBufferedAccelerator`) and multi-threaded CPU workers allocated to preprocessing so the DPU/Hailo stays continuously fed (`98.3%` / `97.7%` accel utilization).
+* **Member 4 (SimPy Configs 3 & 4 + Design-Space Exploration — Days 15–19 | Due Dec 16):** **[DONE]**
+  * Implemented pipelined and async double-buffered models in `SimPy`.
+  * Sweeps executed across both `kv260_dpu` and `rpi5_hailo8` (`queue_depth` $\in \{1, 2, 4, 8, 16\}$ and `workers` $\in \{1, 2, 3, 4\}$) + energy per image (`mJ/frame`); *(KV260 FPGA-preprocessing What-If `10.5 ms` $\rightarrow$ `1.5 ms` remains an optional simulator extension).*
+* **Member 1 (Architectural Audit — Days 17–20 | Due Dec 17):** **[DONE]**
+  * Reviewed Configs 3 & 4, verified pure compute `t_infer_start`/`t_infer_end` timing, `use_cache`/`model_path` forwarding, and SimPy resource limits (`DEC-016`).
+* **Member 2 (Functional Verification — Days 15–20 | Due Dec 17):** **[DONE]**
+  * Verified `DoubleBufferedAccelerator` live uncached mode (`use_cache=False`) and checked Config 1 vs. Config 4 frame verdicts (`19/20` demo frames match; 1 expected FP32-vs-INT8 boundary frame).
+* **Member 5 (Automated Experiment Runner — Days 16–20 | Due Dec 17):** **[DONE]**
+  * Finalized `benchmarks/run_experiments.py` to execute all 4 configs across both platforms with one command and export `master_summary.csv` and `simpy_results.csv`.
 
 > **Week 3 Milestone — CODE FREEZE (Day 21 — Dec 18):**  
 > All code is merged to `main` and frozen. No new features after Day 21.
@@ -202,16 +197,11 @@ Your Pipeline (Unchanged in Larger Project)
 
 ## 7. Week 4: Evaluation, Validation, Report & Demo (Days 22–28)
 
-### Step 7.1 — Final Experiments & Validation (Days 22–24 | Deadline: Dec 21)
-* **Member 5:** Run `run_experiments.py` (3 trials × 100 frames per config per platform) and export summary tables.
-* **Member 4 & Member 5:** Compare `SimPy` predictions vs. live Python pipeline runs and compute validation error:
+### Step 7.1 — Final Experiments & Validation (Days 22–24 | Deadline: Dec 21) [DONE]
+* **[DONE] Member 5:** Ran `run_experiments.py` (3 trials × 100 frames per config per platform) and exported `master_summary.csv`.
+* **[DONE] Member 4 & Member 5:** Compared `SimPy` predictions vs. live Python pipeline runs (`0.00%–0.74%` FPS error across all 8 configs/platforms):
   $$\text{Error (\%)} = \frac{\left| \text{Measured} - \text{Simulated} \right|}{\text{Measured}} \times 100$$
-* **Member 5:** Generate all final charts via `plot_results.py`:
-  1. **End-to-End Latency vs. Inference Latency** (Configs 1–4, KV260 & RPi 5 + Hailo-8).
-  2. **Throughput (FPS) & Speedup** across Configs 1–4 (highlighting KV260 vs. RPi 5 + Hailo-8 scaling).
-  3. **Execution Gantt Chart** showing idle gaps in Config 2 vs. full stage overlap in Configs 3 & 4.
-  4. **CPU & Accelerator Utilization (%)** and **Estimated Energy per Image (J/frame)**.
-  5. **SimPy Model Validation** (Simulated vs. Measured).
+* **[DONE] Member 5:** Generated all 5 final 300-DPI charts via `plot_results.py` in `docs/figures/`.
 
 ### Step 7.2 — Parallel Report Writing (Days 24–26 | Deadline: Dec 23)
 
@@ -225,17 +215,18 @@ Your Pipeline (Unchanged in Larger Project)
 
 ### Step 7.3 — Assembly, Demo & Rehearsal (Days 27–28 | Deadline: Dec 25)
 * **Member 1 & Member 5 (Day 27):** Merge report sections, format citations, and finalize presentation slides.
-* **Member 5 (Day 27):** Create a 1-command VS Code demo (`python demo.py`) comparing Config 1 vs. Config 4 on sample V Cola images for both KV260 and RPi 5 + Hailo-8 profiles.
+* **[DONE] Member 5 (Day 27):** Created and verified `python demo.py` comparing Config 1 vs. Config 4 on 20 V Cola frames for both KV260 (`18.2×`) and RPi 5 + Hailo-8 (`17.4×–17.5×`) with latency, utilization, and sample decisions.
 * **All 5 Members (Day 28):** Full 10-minute presentation rehearsal and live demo check.
 
 ---
 
 ## 8. Final Proposal Alignment Checklist
-* [ ] **End-to-End Latency vs. Inference Latency** clearly separated across Configs 1–4.
-* [ ] **Throughput (FPS)** measured for all 4 configurations (KV260 primary + RPi 5 + Hailo-8 comparative profile).
-* [ ] **CPU & Accelerator Utilization (%)** logged and plotted.
-* [ ] **Data-Transfer Overhead (AXI DMA / PCIe)** explicitly quantified.
-* [ ] **Memory Consumption (MB)** and **Estimated Energy (J/image)** reported.
+* [x] **End-to-End Latency vs. Inference Latency** clearly separated across Configs 1–4 (`fig1_latency_comparison.png`, `master_summary.csv`).
+* [x] **Throughput (FPS)** measured for all 4 configurations (KV260: `4.28 → 81.94 FPS`; RPi 5 + Hailo-8: `13.63 → 256.99 FPS`).
+* [x] **CPU & Accelerator Utilization (%)** logged and plotted (`MetricsLogger`, `SimPy`, `fig4_util_energy.png`).
+* [x] **Data-Transfer Overhead (AXI DMA / PCIe)** explicitly quantified (`avg_xfer_ms`: `2.3 ms` KV260 / `1.8 ms` RPi 5; Config 4 overlap remains a modeled assumption pending board validation).
+* [x] **Memory Consumption (MB)** (`peak_mem_mb`: `~475.6–501.6 MB`) and **Estimated Energy (mJ/image)** (`1756.3 → 137.8 mJ` KV260; `454.8 → 37.8 mJ` RPi 5) reported.
 * [x] **Detection Accuracy (FP32 vs. INT8)** measured on the YOLO26n cap-detection model (`docs/quantization_results.md`).
-* [ ] **Validated SimPy Model** checked against measured pipeline execution.
+* [x] **Validated SimPy Model** checked against measured pipeline execution (`0.00%–0.74%` FPS error; `fig5_simpy_validation_sweep.png`).
 * [x] **Clean `BaseAccelerator` Interface** (`infer()` + `infer_async()`) ready for drop-in VART (KV260) and HailoRT (RPi 5) deployment in the larger project.
+* [ ] **Formal Literature Review, Final Paper & Slides** (canonical PDFs/BibTeX ready in `docs/references/`; formal review and slide assembly in progress).

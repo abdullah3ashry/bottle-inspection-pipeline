@@ -120,19 +120,42 @@ This log records key interface, calibration, and architectural choices made acro
 
 ---
 
+## DEC-016 — PR #1 Integration, Post-Merge Timing/CLI Fixes & Full Benchmark Verification (Week 4)
+* **Decision:** Squash-merged GitHub PR #1 (`complete-pipelines` $\rightarrow$ `main`, commit `5721135`) implementing `pipelines/common.py`, `config1_seq_cpu.py`–`config4_async_opt.py`, `simulator/architecture_sim.py`, `benchmarks/metrics_logger.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py`, and `demo.py`, followed by six targeted code-review fixes:
+  1. **Direct-script `sys.path` guard:** Inserted repo-root `sys.path` bootstrap in runnable scripts under `pipelines/`, `simulator/`, and `benchmarks/` so both `python -m ...` and direct `python <folder>/<script>.py` work identically.
+  2. **Pure accelerator compute timestamps (`t_infer_start` / `t_infer_end`):** Updated `SimulatedAccelerator.infer()` and `DoubleBufferedAccelerator.infer()` to split H2D, pure compute, and D2H waits and return exact compute timestamps (`t_infer_start`, `t_infer_end`), eliminating Config 4 `ThreadPoolExecutor` queue wait from `avg_infer_ms` (`42.24 ms` $\rightarrow$ **`12.00 ms`** KV260 / **`3.80 ms`** RPi 5).
+  3. **`DoubleBufferedAccelerator` option forwarding & hardware caveat:** Forwarded `model_path` and `use_cache` in `DoubleBufferedAccelerator.__init__()` and `config4_async_opt.run()`, honoring uncached live inference (`use_cache=False`). Documented explicitly that overlapping Frame $N+1$ bus transfer with Frame $N$ compute remains a modeled assumption pending physical KV260 and RPi 5 + Hailo-8 board verification.
+  4. **Host CPU utilization in `MetricsLogger`:** Stored `t_infer_start` / `t_infer_end` per frame and computed `cpu_util_pct` across `self.cpu_cores` (`4` cores; includes inference only for CPU-only Config 1).
+  5. **Expanded figures & live demo:** Updated `benchmarks/plot_results.py` (`fig1` now pairs `avg_e2e_ms` vs. `avg_infer_ms`; `fig3` uses exact `t_infer_start`/`t_infer_end`; `fig4` plots `cpu_util_pct`, `accel_util_pct`, and `energy_mj_per_frame`) and `demo.py` (prints latency, utilization, speedup, and sample `CAP_OK` / `NO_CAP_DEFECT` decisions).
+* **Verification (3 Trials × 100 Frames per Platform via `benchmarks/run_experiments.py`):**
+
+| Platform | Config | Live FPS | SimPy FPS | FPS Error | Avg E2E (`ms`) | Avg Infer (`ms`) | CPU Util | Accel Util | Energy (`mJ/frame`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `kv260_dpu` | `config1` | `4.28` | `4.27` | `0.15%` | `233.75` | `220.02` | `24.99%` | `0.00%` | `1756.31` |
+| `kv260_dpu` | `config2` | `35.62` | `35.63` | `0.01%` | `28.05` | `12.01` | `12.22%` | `42.75%` | `209.62` |
+| `kv260_dpu` | `config3` | `69.15` | `69.15` | `0.00%` | `77.06` | `12.00` | `23.76%` | `82.98%` | `148.08` |
+| `kv260_dpu` | `config4` | `81.94` | `82.43` | `0.60%` | `102.73` | `12.00` | `28.12%` | `98.33%` | `137.79` |
+| `rpi5_hailo8` | `config1` | `13.63` | `13.63` | `0.03%` | `73.29` | `68.04` | `24.97%` | `0.00%` | `454.77` |
+| `rpi5_hailo8` | `config2` | `92.22` | `92.38` | `0.17%` | `10.83` | `3.80` | `12.03%` | `35.04%` | `58.70` |
+| `rpi5_hailo8` | `config3` | `175.37` | `176.58` | `0.69%` | `31.17` | `3.83` | `23.06%` | `66.64%` | `43.08` |
+| `rpi5_hailo8` | `config4` | `256.99` | `258.90` | `0.74%` | `32.43` | `3.80` | `33.67%` | `97.66%` | `37.81` |
+
+* **Generated Artifacts:** `benchmarks/results/master_summary.csv`, `benchmarks/results/simpy_results.csv`, per-config CSV/JSON logs, and all 5 300-DPI figures (`docs/figures/fig1_latency_comparison.png` through `fig5_simpy_validation_sweep.png`).
+
+---
+
 ## Project Progress & Next Roadmap
 
 ### Completed
 * Repository structure scaffolded and pushed to `main`.
 * Python `3.12.10` `.venv` created and verified with `requirements.txt` (`ultralytics`, `opencv-python`, `onnxruntime`, `simpy`, `psutil`, `pandas`, `matplotlib`, `numpy`).
 * YOLO26n `models/cap_best.pt`, `models/cap_fp32.onnx`, `models/cap_int8.onnx`, `data/sample_images/` (62 V Cola images), and `data/sample_labels.json` prepared and verified (DEC-009).
-* `vision/base_accelerator.py` (`infer` + `infer_async`) and `pipelines/simulated_accelerator.py` (cached replay, `_precise_wait`) implemented and verified (DEC-010).
-* `docs/figures/`, `docs/samples/`, `benchmarks/results/` created.
-* **Member 2 (Week 1 & Week 2 COMPLETE):** `vision/preprocess.py`, `vision/postprocess.py`, `vision/decision.py`, and `vision/__init__.py` implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012); `benchmarks/evaluate_quantization.py`, `benchmarks/quantize_static_int8.py` (Static PTQ QDQ upgrade recovering `95.16%` frame accuracy & `98.72%` `mAP@50`, DEC-014), 5 visual parity panels in `docs/samples/`, and `docs/quantization_results.md` completed (DEC-013, DEC-014).
-* **Canonical References Archive (`docs/references/` COMPLETE):** 9 verified open-access PDFs in `docs/references/pdfs/`, Overleaf-ready `IEEEtran` `docs/references/references.bib`, and `docs/references/REFERENCE_INDEX.md` (with Hardware Profile Provenance Table) committed and cross-linked (DEC-015).
+* `vision/` (`base_accelerator.py`, `preprocess.py`, `postprocess.py`, `decision.py`, `__init__.py`) implemented and verified 100% against `data/golden/expected_outputs.json` (DEC-012).
+* Quantization & stage-timing benchmark (`benchmarks/quantize_static_int8.py`, `benchmarks/evaluate_quantization.py`, `docs/quantization_results.md`, 5 parity panels in `docs/samples/`) completed (`98.72%` Static PTQ `mAP@50`, `95.16%` frame accuracy, DEC-013, DEC-014).
+* Canonical references archive (`docs/references/`) committed and cross-linked (DEC-015).
+* **All Pipelines, SimPy Simulator, Benchmarking Suite, Plots & Live Demo COMPLETE (DEC-016):** `pipelines/common.py`, `pipelines/simulated_accelerator.py`, `config1`–`config4`, `simulator/architecture_sim.py` (`--sweep`), `benchmarks/metrics_logger.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py` (`fig1`–`fig5` in `docs/figures/`), and `demo.py` implemented, verified, and benchmarked (`0.00%–0.74%` SimPy FPS error).
 
-### Upcoming (Members 2–5)
-* **Member 2 (Week 3–4):** Verify Configs 3 & 4 frame-ordering/decision parity against Config 1 and write the YOLO26n Vision & Quantization Accuracy paper section.
-* **Member 3 (Week 2–3):** Implement `config1`–`config4` (`SimulatedAccelerator` is done).
-* **Member 4 (Week 1–3):** Implement `simulator/architecture_sim.py` and `--sweep` design-space exploration (queue depth `{1, 2, 4, 8, 16}`).
-* **Member 5 (Week 1–4):** Implement `benchmarks/metrics_logger.py`, `run_experiments.py`, `plot_results.py`, and `demo.py`.
+### Upcoming (Final Deliverables)
+* Formal Literature Review section using `docs/references/`.
+* Optional KV260 FPGA-preprocessing What-If sweep (`preprocess_1_core`: `10.5 ms` $\rightarrow$ `1.5 ms`) in `simulator/architecture_sim.py`.
+* Final IEEE-style paper assembly, presentation slides, and physical KV260 / RPi 5 + Hailo-8 board bring-up in the follow-on thesis phase.

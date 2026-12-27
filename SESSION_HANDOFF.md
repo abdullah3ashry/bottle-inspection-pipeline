@@ -1,6 +1,6 @@
 # Session Handoff, Documentation Routing Map & Continuation Guide
 
-**Last Updated:** 2026-12-09  
+**Last Updated:** 2026-12-27  
 **Project Root:** `D:\Advanced Computer Architechture\Project`  
 **Git Repository (local):** `D:\Advanced Computer Architechture\Project\bottle-inspection-pipeline`  
 **GitHub Remote (`origin`):** `https://github.com/abdullah3ashry/bottle-inspection-pipeline.git`  
@@ -81,22 +81,24 @@ Before ending a task that modifies code, benchmarks, or architecture:
      * **Local CPU Bottleneck Ratio:** `preprocess` averages **`2.72 ms`** (`96.8%` of vision CPU work) vs. **`0.088 ms`** (`3.1%`) for NMS-free `postprocess` (**`31.0×` ratio**), proving Config 4 CPU worker threads should target **`preprocess`**.
      * **Visual Samples:** 5 regenerated side-by-side `FP32 | Static PTQ INT8` comparison JPEGs saved in `docs/samples/` (`sample_01`–`sample_05`, including recovered `sample_02_IMG_2176`).
 
+5. **Members 3, 4 & 5 COMPLETE — Pipelines, SimPy Simulator, Benchmarks, Plots & Demo (`DEC-016`):**
+   * **PR #1 Merged (`5721135`) + Post-Merge Fixes:** Added `pipelines/common.py`, `pipelines/config1_seq_cpu.py`–`config4_async_opt.py`, `simulator/architecture_sim.py`, `benchmarks/metrics_logger.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py`, and `demo.py`, plus repo-root `sys.path` guards for direct script invocation, pure compute `t_infer_start`/`t_infer_end` timing, `DoubleBufferedAccelerator` `use_cache`/`model_path` forwarding, and `MetricsLogger` `cpu_util_pct`.
+   * **Verified Full Benchmark Run (`benchmarks/run_experiments.py`, 3 trials × 100 frames):**
+     * `kv260_dpu`: Config 1 `4.28 FPS` (`233.75 ms` E2E, `220.02 ms` infer) → Config 2 `35.62 FPS` (`28.05 ms` E2E, `12.01 ms` infer) → Config 3 `69.15 FPS` (`77.06 ms` E2E, `12.00 ms` infer) → Config 4 `81.94 FPS` (`102.73 ms` E2E, `12.00 ms` infer, `98.33%` accel util, `137.79 mJ/frame`, SimPy error `0.60%`).
+     * `rpi5_hailo8`: Config 1 `13.63 FPS` (`73.29 ms` E2E, `68.04 ms` infer) → Config 2 `92.22 FPS` (`10.83 ms` E2E, `3.80 ms` infer) → Config 3 `175.37 FPS` (`31.17 ms` E2E, `3.83 ms` infer) → Config 4 `256.99 FPS` (`32.43 ms` E2E, `3.80 ms` infer, `97.66%` accel util, `37.81 mJ/frame`, SimPy error `0.74%`).
+   * **SimPy Sweeps & Figures:** `benchmarks/results/master_summary.csv`, `benchmarks/results/simpy_results.csv` (queue depth `{1, 2, 4, 8, 16}` + workers `{1..4}`), and all 5 300-DPI PNGs in `docs/figures/` (`fig1_latency_comparison.png` through `fig5_simpy_validation_sweep.png`) generated and visually verified.
+   * **Live Demo (`python demo.py`):** Verified 20-frame Config 1 vs. Config 4 comparison (`18.2×` speedup on `kv260_dpu`, `17.4×–17.5×` on `rpi5_hailo8`) with per-frame `CAP_OK` / `NO_CAP_DEFECT` output.
+
 ---
 
-## 3. Remaining Stubs to Implement (8 Modules Raise `NotImplementedError`)
+## 3. Remaining Code Stubs & Open Project Deliverables
 
-| File | Owner | Target Week | Locked Signature / Contract |
-| :--- | :--- | :--- | :--- |
-| `benchmarks/metrics_logger.py` | Member 5 | Week 1 *(next priority — unblocks Member 3)* | `MetricsLogger.log_frame(frame_id, t_acq_start, ...)` + `.save()` (thread-safe CSV + summary JSON + `psutil` RSS) |
-| `pipelines/config1_seq_cpu.py` | Member 3 | Week 2 | Sequential CPU-only baseline (62 images looped to 100 frames) |
-| `pipelines/config2_seq_accel.py` | Member 3 | Week 2 | Sequential CPU + `SimulatedAccelerator` (`--profile`) |
-| `pipelines/config3_pipelined.py` | Member 3 | Week 3 | 3-stage bounded `queue.Queue(maxsize=4)` pipeline |
-| `pipelines/config4_async_opt.py` | Member 3 | Week 3 | Async `infer_async()` + `ThreadPoolExecutor` (focused on `preprocess`) + double-buffering |
-| `simulator/architecture_sim.py` | Member 4 | Weeks 1–3 | SimPy model (`arm_cpu`, `bus`, `accelerator`, 4% Gaussian jitter, `--sweep` over `{1, 2, 4, 8, 16}` + KV260 FPGA-preprocess What-If) |
-| `benchmarks/run_experiments.py` | Member 5 | Week 3 | Automated multi-platform experiment runner (3 trials × 100 frames $\rightarrow$ `master_summary.csv`) |
-| `benchmarks/plot_results.py` | Member 5 | Week 4 | 5 publication figures (`docs/figures/fig1`–`fig5`) |
+**Remaining Code Stubs:** `0` — all 8 previously stubbed modules (`benchmarks/metrics_logger.py`, `pipelines/config1`–`config4`, `simulator/architecture_sim.py`, `benchmarks/run_experiments.py`, `benchmarks/plot_results.py`) plus `pipelines/common.py` and `demo.py` are implemented and verified.
 
-*(Note: `demo.py` at repo root will also be created by **Member 5** in Week 4.)*
+**Remaining Deliverables:**
+1. **Literature Review:** Formal literature review built from `docs/references/` (`REFERENCE_INDEX.md`, `references.bib`, 9 PDFs).
+2. **Optional Simulator Extension:** Add the KV260 FPGA-preprocessing What-If sweep (`preprocess_1_core`: `10.5 ms` $\rightarrow$ `1.5 ms`) to `simulator/architecture_sim.py`.
+3. **Final Report & Slides:** Assemble paper sections, 7-person presentation deck, and hardware verification of Config 4 transfer/compute overlap when physical KV260 and RPi 5 + Hailo-8 boards are available.
 
 ---
 
