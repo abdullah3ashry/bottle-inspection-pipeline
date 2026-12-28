@@ -1,0 +1,74 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{common}[2026/12/28 Shared preamble for project documents]
+
+\RequirePackage[a4paper,margin=2.5cm]{geometry}
+\RequirePackage{fontspec}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{graphicx}
+\RequirePackage{booktabs,longtable,tabularx,array,multirow}
+\RequirePackage{xcolor}
+\RequirePackage{listings}
+\RequirePackage{enumitem}
+\RequirePackage{float}
+\RequirePackage{caption}
+\RequirePackage{fancyhdr}
+\RequirePackage{microtype}
+\RequirePackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=0.2em,topsep=0.3em}
+\captionsetup{font=small,labelfont=bf}
+
+\definecolor{codebg}{gray}{0.96}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gray!40},
+  breaklines=true, columns=fullflexible,
+  keepspaces=true, showstringspaces=false,
+  xleftmargin=0.5em, xrightmargin=0.5em
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\DeclareRobustCommand{\_}{\textunderscore\penalty0\hskip0pt\relax}
+\sloppy
+\emergencystretch=3em
+\newcommand{\projecttitle}{Real-Time YOLO26n V~Cola Cap Inspection Pipeline}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\projecttitle}
+\fancyhead[R]{\small Advanced Computer Architecture}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\coverpage}[2]{%
+  \begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge\bfseries #1\par}
+  \vspace{0.8cm}
+  {\Large #2\par}
+  \vspace{1.5cm}
+  {\large\projecttitle\par}
+  \vspace{0.6cm}
+  {\large Comparative study: AMD Kria KV260 (DPU B4096) vs.\ Raspberry~Pi~5 + Hailo-8\par}
+  \vfill
+  {\large\bfseries Team Members\par}
+  \vspace{0.3cm}
+  \begin{tabular}{lr}
+  Abdullah Ahmed & 202200206\\
+  Ahmed Shaban & 202200217\\
+  Mohamed Ali & 202200594\\
+  Mai Ibrahim & 202200504\\
+  Aya Ayesh & 202200336\\
+  Ahmed Almuhanna & 202202017\\
+  Salah Eldin & 202201079\\
+  \end{tabular}\par
+  \vspace{1cm}
+  {\large Course: Advanced Computer Architecture\par}
+  \vspace{0.3cm}
+  {\large December 2026\par}
+  \vspace{2cm}
+  \end{titlepage}}

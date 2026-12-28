@@ -1,0 +1,150 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{common}
+\usepackage{pdflscape}
+\usepackage{url}
+
+\begin{document}
+
+\coverpage{Literature Review}{Edge Object Detection, FPGA DPU \& NPU Acceleration, and Discrete-Event Co-Design for Real-Time Bottle-Cap Inspection}
+
+\tableofcontents
+\newpage
+
+\begingroup\raggedright\noindent\textbf{Project:} Real-Time \code{YOLO26n} V~Cola Cap Inspection Pipeline (\code{AMD Kria KV260 DPU B4096} vs.\ \code{Raspberry Pi 5 + Hailo-8 NPU})\\
+\textbf{Course:} Advanced Computer Architecture\\
+\textbf{Canonical bibliography:} \code{docs/references/references.bib}, \code{docs/references/REFERENCE\_INDEX.md}\\
+\textbf{Structured literature dataset:} curated 29-record cross-paper dataset grounded in the 9 open-access full-text PDFs in \code{docs/references/pdfs/}.\par\endgroup
+
+\section{Introduction and Architectural Motivation}
+
+High-throughput industrial visual inspection---such as automated beverage-bottling defect detection under millisecond conveyor budgets---requires hardware--software co-design across neural network topology, numerical precision, heterogeneous hardware mapping, host-to-accelerator data movement, and pipeline concurrency. Achieving deterministic throughput and energy efficiency on embedded edge platforms depends not only on raw multiply--accumulate (MAC) capacity inside a programmable-logic \textbf{Deep Learning Processing Unit (DPU)} or an \textbf{Application-Specific Integrated Circuit (ASIC) Neural Processing Unit (NPU)}, but equally on eliminating non-accelerated host CPU bottlenecks, graph-partitioning fallbacks, and synchronous serialization stalls.
+
+To ground the architectural choices in our bottle-cap inspection study (\code{YOLO26n} evaluated across four pipeline configurations on \textbf{AMD Kria KV260} (\code{DPUCZDX8G B4096}) and \textbf{Raspberry Pi 5 + Hailo-8 NPU}), this review synthesizes 15 verified primary works and vendor technical specifications covering four pillars: (1)~the evolution of edge-oriented YOLO detectors from anchor-free \code{YOLOv8} to end-to-end \code{YOLO26} \cite{r1,r2,r3}; (2)~FPGA DPU deployment, compilation bottlenecks, graph rewriting, and attention approximation on AMD/Xilinx edge platforms \cite{r4,r5,r6,r7,r8,r9,r10}; (3)~embedded CPU, GPU, and Hailo-8 NPU benchmarking under Roofline, Amdahl's Law, and thermal bounds \cite{r11,r12,r13,r14}; and (4)~analytical performance--energy modeling and Python \code{SimPy} / Vivado co-simulation methodologies \cite{r6,r11,r15}.
+
+\section{Evolution of Edge-Oriented Object Detectors (YOLOv8 to YOLO26n)}
+
+Traditional real-time YOLO detectors---including \code{YOLOv8}---rely on dense one-to-many spatial predictions (\code{(N, nc + 4, 8400)}), \textbf{Distribution Focal Loss (DFL)} box regression, and post-inference \textbf{Non-Maximum Suppression (NMS)} \cite{r1}. In DFL, each bounding-box edge offset is represented as a discrete $K$-bin probability distribution decoded via
+\[
+d = \sum_{i=0}^{K-1} i \cdot \mathrm{softmax}(z)_i,
+\]
+typically with $K = 16$, expanding regression outputs from 4 scalars to $4K$ logits per spatial location and inflating detection-head parameters and compute---an unfavorable trade-off for nano-scale models and constrained edge runtimes \cite{r1}. Sapkota et al.\ \cite{r2} note that DFL requires specialized inference/export handling across accelerators, while NMS post-processing introduces computational overhead and latency variability.
+
+\textbf{Ultralytics YOLO26} (Jocher et al.\ \cite{r1}) targets edge hardware efficiency through four coordinated architectural and training innovations, whose block-level connectivity was independently verified against Ultralytics \code{yolo26.yaml} and \code{tasks.py} (release \code{v8.4.14}) by Hidayatullah and Tubagus \cite{r3}:
+
+\begin{enumerate}
+\item \textbf{Complete removal of Distribution Focal Loss.} By predicting bounding-box coordinates directly rather than via discrete probability bins, YOLO26 simplifies box regression \cite{r1,r2,r3}. Setting \code{reg\_max = 1} with direct regression and L1 loss, Jocher et al.\ \cite{r1} show in controlled ablations that removing DFL alone on a \code{YOLO11n} baseline lowers parameter count from 2.6M to 2.3M ($-12\%$) and computation from 6.5 to 5.2 GFLOPs ($-20\%$), while improving \code{YOLO26s} accuracy on COCO at $640{\times}640$ (46.0 to 46.3 AP overall; $+1.0$ AP$_L$) and $1280{\times}1280$ (49.8 to 51.1 AP). Sapkota et al.\ \cite{r2} further highlight that removing DFL avoids export complications and enables cleaner export to ONNX, CoreML, TensorRT, and TFLite.
+
+\item \textbf{Dual-head training and native NMS-free one-to-one inference.} During training, \code{YOLO26} supervises both a dense one-to-many head (\code{topk = 10}, output \code{(N, nc + 4, 8400)}) and a sparse one-to-one head (\code{topk = 7} followed by \code{topk2 = 1}) via \textbf{Task-Aligned Learning (TAL)} \cite{r1}. Progressive Loss (\code{E2ELoss}) linearly anneals supervision between heads via
+\[
+L_{\text{total}} = \alpha(t)\, L_{\text{one2many}} + (1-\alpha(t))\, L_{\text{one2one}},
+\]
+with $\alpha(t)$ decaying from 0.8 to 0.1 across epochs \cite{r1}. At deployment, YOLO26 uses the NMS-free one-to-one head by default---outputting at most 300 detections of shape \code{(N, 300, 6)}---while retaining an optional one-to-many NMS path \cite{r1}. As verified from source code by Hidayatullah and Tubagus \cite{r3}, the one-to-one head executes global confidence-score Top-$K$ selection without computing IoU or NMS.
+
+\item \textbf{Backbone/neck refinements and training enhancements.} Tracing \code{yolo26.yaml} and \code{tasks.py} (\code{v8.4.14}), Hidayatullah and Tubagus \cite{r3} verify YOLO26's sequential modules (\code{Conv}, \code{C3k2} up to block 22, \code{SPPF} incorporating an internal shortcut connection, and \code{C2PSA} spatial self-attention after \code{SPPF}) and report that \textbf{Small-Target-Aware Label Assignment (STAL)} sets a minimum of four anchors for objects smaller than $8{\times}8$ pixels at $640{\times}640$ input. Formally, Jocher et al.\ \cite{r1} define STAL over detection strides $[8,16,32]$ by clamping ground-truth dimensions below $s_{\min}=8$ to $s_{\text{ref}}=16$ during candidate anchor filtering, and introduce the \textbf{MuSGD} optimizer---a hybrid of Muon and SGD---achieving 47.4~mAP in 500 epochs vs.\ 47.0~mAP in 600 epochs for SGD on COCO from scratch \cite{r1}.
+
+\item \textbf{Edge performance and compiler caveats.} On COCO at $640{\times}640$, \code{YOLO26n} (2.4M parameters, 5.4B FLOPs) achieves 40.9 mAP (non-E2E) and 40.1 mAP (E2E) with 38.9~ms latency on an Intel Xeon CPU @ 2.00~GHz (ONNX)---up to 43\% faster CPU inference than \code{YOLO11n}---and 1.7~ms on an NVIDIA T4 (TensorRT~10 FP16) \cite{r1}. Sapkota et al.\ \cite{r2} reproduce these CPU ONNX ($38.9 \pm 0.7$~ms) and T4 TRT10 FP16 ($1.7 \pm 0.0$~ms) figures and discuss qualitatively that YOLO26 retains accuracy under FP16 and INT8 quantization compared to sharp drops in transformer detectors such as \code{RT-DETRv3} (although Sapkota et al.\ do not report empirical Jetson INT8 tables in the body despite mentioning them in the abstract \cite{r2}). Crucially for heterogeneous hardware compilers, Jocher et al.\ \cite{r1} caution that runtimes lacking Top-$K$ operator support automatically fall back to exporting the non-end-to-end branch, and the 19 listed native Ultralytics export targets omit AMD Vitis~AI and Hailo \code{.hef} \cite{r1}.
+\end{enumerate}
+
+\section{FPGA DPU (DPUCZDX8G) Deployment and Graph-Level Co-Design on AMD Kria KV260}
+
+The AMD \textbf{Zynq UltraScale+ MPSoC} (housing a quad-core ARM Cortex-A53 Processing System [PS] alongside 16~nm FinFET+ Programmable Logic [PL])---deployed via the \textbf{Kria KV260} starter kit or \textbf{ZCU104} evaluation board---accelerates INT8 convolutional inference using the configurable \code{DPUCZDX8G} soft-IP engine compiled through \textbf{Vitis~AI} and orchestrated at runtime by the \textbf{Vitis AI Runtime (VART)} over AXI4/AXI~DMA interconnects \cite{r4,r5,r9,r10}. Supporting architectures from \code{B512} to \code{B4096} (up to 4096 peak INT8 operations per cycle, yielding 1,126.4~GOPS ($\approx$1.13~TOPS) at 275~MHz on \code{B4096}), \code{DPUCZDX8G} natively executes standard piecewise-linear activations (\code{ReLU}, \code{ReLU6}, \code{LeakyReLU}, \code{Hard-Sigmoid}, \code{Hard-Swish}) \cite{r5,r9}.
+
+\subsection{Baseline Edge FPGA Deployments and Industrial Defect-Inspection Bottlenecks}
+
+Early Vitis~AI INT8 deployments demonstrated tight power envelopes on KV260 using older convolutional detectors. Amin et al.\ \cite{r8} deployed \code{YOLOv3-Tiny} on Kria KV260 for traffic-light detection on BSTLD, reporting 15~FPS HD streaming at 3.5~W (4.2~FPS/W). Extending that line of work to a Vitis~AI INT8 \code{YOLOv5} pipeline (unspecified scale) evaluated on 72 curated images from COCO and GTSRB, Amin and Obermaisser \cite{r7} reported 98.6\% classification accuracy in the body and Table~I (9~FPS at 3.5~W, 2.6~FPS/W; the abstract prints 99\% and ``GTSRD''), while omitting DPU core configuration, clock rate, and host-versus-DPU timing splits \cite{r7}.
+
+When \code{C2f}-based YOLO detectors with host NMS are compiled onto KV260, empirical profiling exposes severe host-CPU bottlenecks. Budak, Bal, and Korkmaz \cite{r5} evaluated INT8-quantized \code{YOLOv8m} (25.9M parameters, 78.9~GFLOPs, $640{\times}640$) for industrial PCB defect detection (\code{DeepPCB}, 1,194 images, 6 classes) on \textbf{AMD Kria KV260} (\code{DPUCZDX8G B4096 @ 275 MHz}, Vitis~AI 3.0). Replacing \code{SiLU} with \code{LeakyReLU} prior to training preserved detection quality under static INT8 PTQ with only a $-0.3$ percentage-point drop (93.5\% FP32 to 93.2\% INT8 mAP@50, shrinking nominal weight storage about $4\times$ from $\sim$104~MB to $\sim$26~MB). However, end-to-end throughput reached only \textbf{0.87~FPS (1,149.0~ms/frame)}: host preprocessing consumed 333.2~ms (29.0\%), DPU inference consumed 206.8~ms (18.0\%), and host-CPU postprocessing including NMS dominated \textbf{609.0~ms (53.0\%)}, leaving 82.0\% of frame latency outside the DPU while drawing 8.1~W board-level operating power (2.717~W Vivado design-stage estimate) \cite{r5}.
+
+\subsection{Eliminating Compiler Graph Splits and Attention Fallbacks}
+
+Recent 2026 FPGA research isolates and solves the two main causes of DPU slowdown---unmapped channel \code{Split} operators in \code{C2f} blocks and unmapped tensor/softmax operations in spatial attention---via complementary approaches.
+
+\paragraph{Function-preserving graph rewriting (C2fDeploy, Ji et al.\ \cite{r6}).} Evaluating \code{YOLOv8}-derived grayscale models (\code{GRAZPEDWRI-DX}, $512{\times}512$ input replicated across 3 channels, \code{DPUCZDX8G\_ISA1\_B4096}, Vitis~AI 2.5) on Kria KV260, Ji et al.\ proved that native \code{Split} operators in \code{C2f} force Vitis~AI to lower 16 split layers into CPU \code{strided\_slice} nodes surrounded by \code{float2fix}/\code{fix2float} conversions, fracturing the XIR graph into \textbf{9 DPU subgraphs and 19 CPU subgraphs}. By algebraically partitioning each $2C_h$-channel Conv+BN weight tensor offline into two independent $C_h$-channel convolutions (\code{C2fDeploy}), they preserved mathematical equivalence ($1.43\times10^{-5}$ max block error; 0.94598 to 0.94650 INT8 mAP@50) with zero retraining and collapsed the compiled XModel to \textbf{1 DPU subgraph}. In \code{xdputil} whole-XModel benchmarks on \code{deploy-s-512}, throughput jumped \textbf{$95.2\times$} (0.5158 to 49.13~exec/s, 20.36~ms/exec), DPU compute-unit busy time rose from 0.36\% to 90.75\%, system CPU utilization dropped from 25.34\% to 2.65\%, and energy per execution fell 98.2\% (9.862 to 0.1778~J). For the nano-scale \code{deploy-n-512} at the VART DPU-stage boundary, KV260 reached \textbf{7.857~ms (127.280~FPS)} at \textbf{8.050~W} \code{VCC\_SOM} power (15.811~FPS/W). Crucially, when Ji et al.\ instrumented complete end-to-end \code{GraphRunner} execution for \code{deploy-s-512}, host stages ($\sim$65.8~ms / 76.1\%, comprising page-cached loading 35.63~ms, preprocessing 22.86~ms, decode 3.31~ms, NMS 0.59~ms, handoff/copy 3.38~ms) diluted the $95.5\times$ XModel speedup to \textbf{$23.7\times$ E2E} (11.573~FPS, 86.410~ms), demonstrating Amdahl's Law on the KV260 Cortex-A53 host \cite{r6}.
+
+\paragraph{DPU-aware attention approximation for YOLO26n (Karki, Ahmed, and Jungeblut \cite{r4}).} Extending the \code{C2PSA} spatial self-attention block introduced in \code{YOLOv11}, \code{YOLOv26} inherits DPU-unsupported \code{reshape}, \code{transpose}, matrix multiplication, and \code{softmax} operations alongside \code{SiLU} \cite{r4}. To avoid CPU fallback across all eight \code{DPUCZDX8G} configurations (\code{B512}--\code{B4096}) on Xilinx ZCU104, Karki et al.\ proposed three DPU-aware modifications: (1)~replacing \code{SiLU} with \code{ReLU}; (2)~rewriting \code{C2f} \code{Split} using parallel $1{\times}1$ binary channel-selection convolutions; and (3)~approximating \code{C2PSA} attention by extracting $q,k,v$ via $1{\times}1$ convolutions, computing scaled element-wise $q \odot k$, replacing \code{softmax} with hardware-native \textbf{Hard-Sigmoid}, and projecting back via $1{\times}1$ convolution. Evaluated across Pascal VOC, COCO, KITTI, DIOR-R, DOTA, and Person Detection (INT8 PTQ), the architectural modifications caused roughly 3\% average absolute mAP@0.5:0.95 reduction in FP32, while INT8 quantization reduced accuracy by about 5\% on average for \code{YOLOv26n} and \code{YOLOv26n-OBB}. At \code{B4096} (8.760~W Vivado on-chip power estimate vs.\ 4.792~W on \code{B512}), \code{YOLOv26n} achieved \textbf{34.05~FPS (29.37~ms E2E)}, outperforming \code{YOLOv11n} and \code{YOLOv8n} due to DFL removal. Notably, Karki et al.\ explicitly retained NMS in Python PS post-processing, noting a substantial post-processing gap between DPU and end-to-end latency \cite{r4}---highlighting clear headroom when pairing DPU-aware \code{YOLO26n} with a true NMS-free \code{[1, 300, 6]} output and asynchronous CPU--DMA--DPU pipelining.
+
+\section{Edge NPU Architectures and Cross-Platform Embedded Benchmarking (Raspberry Pi 5 + Hailo-8)}
+
+Commercially off-the-shelf ASIC edge NPUs offer an architectural alternative to FPGA DPUs by replacing general-purpose LUT/DSP fabric with a dedicated \textbf{dataflow architecture} containing large on-chip \textbf{SRAM}. On the \textbf{Raspberry Pi 5} (Broadcom BCM2712, quad-core ARM Cortex-A76 @ 2.4~GHz), attaching a \textbf{Hailo-8} accelerator over a single-lane \textbf{PCIe Gen3 x1} link \cite{r14} connects a 26-TOPS INT8 engine ($\sim$10.4~TOPS/W, $\sim$2.5~W active NPU draw in Sixfab engineering benchmarks \cite{r13}) managed by \textbf{HailoRT} and compiled with the \textbf{Hailo Dataflow Compiler} (\code{.hef} executables) \cite{r11,r12}.
+
+Ghoniya et al.\ \cite{r11} conducted a 300~s sustained thermal and latency comparison of \code{YOLOv8n} ($640{\times}640$ model input, 8.7~GMACs) across three embedded architectures running Ubuntu 22.04:
+
+\begin{enumerate}
+\item \textbf{RPi~5 CPU-only (TFLite 2.14 INT8 + XNNPack):} 2.6~FPS initially, then DVFS thermal throttling after $\sim$120~s when the BCM2712 die reached 84.0\textdegree C (frequency dropping 9.2\% to $\sim$2.18~GHz), stabilizing at \textbf{2.1~FPS} (335~ms harmonic mean, 100\% CPU saturation, $\sim$15~W, 0.153~FPS/W).
+\item \textbf{NVIDIA Jetson Nano (TensorRT 8.6 FP16, 128-core Maxwell GPU):} sustained \textbf{12.0--14.5~FPS} (48.46~ms median latency, no throttling at 36.5\textdegree C GPU), yet saturated GPU execution at 99.4\% utilization while remaining \textbf{memory-bound} under the Roofline model ($I \approx 7.6 < I^{*} \approx 9.2$~FLOPS/byte on 25.6~GB/s DRAM).
+\item \textbf{RPi~5 + Hailo-8 (HailoRT 4.17 INT8, 36~MB on-chip SRAM):} sustained \textbf{60.8~FPS} over 300~s below 65\textdegree C ($26.4\times$ over CPU, $4.73\times$ over GPU), median E2E latency $\approx$16~ms, $\sim$20~W measured system power (3.04~FPS/W), and $<$0.5\% mAP@.5 loss vs.\ FP32 (mAP@.5 = 0.896 across 7 classes) \cite{r11}. Section~V-C measured \textbf{45.9\% host CPU utilization}, decomposing host work into $\approx$10--13~ms per frame: $\approx$3~ms preprocessing, $\approx$2~ms PCIe DMA transfer, and $\approx$5~ms CPU NMS---confirming that once NPU inference drops into the low-millisecond regime with zero external DRAM weight spills, host preprocessing, PCIe DMA, and NMS dictate end-to-end efficiency \cite{r11}.
+\end{enumerate}
+
+\textit{Note:} Ref.~\cite{r11} cites 13~TOPS for the evaluated Hailo-8 NPU, whereas official Hailo and Sixfab specifications rate Hailo-8 at 26~TOPS \cite{r12,r13}; Eq.~6 of \cite{r11} also assumes a synthetic serial fraction before Section~V-C measures 10--13~ms on the CPU.
+
+\section{Discrete-Event Simulation (SimPy) and Analytical Performance--Energy Modeling}
+
+Direct hardware telemetry across every CPU core-count, buffer depth, and interconnect concurrency configuration is often infeasible prior to physical board integration. Consequently, recent edge-hardware studies pair deterministic analytical models with \textbf{discrete-event simulation (DES)} to project latency, resource contention, and energy consumption.
+
+\paragraph{Analytical Roofline, Amdahl's Law, and thermal--energy bounds.} Ghoniya et al.\ \cite{r11} formulate attainable throughput via the Roofline ceiling $P_{\text{attainable}} = \min(\pi, \beta \times I)$, parallel speedup via Amdahl's Law $S(N) = 1/((1-f) + f/N)$ (predicting empirical CPU and GPU latencies within 7.7\% and 4.2\%, respectively), and steady-state DVFS junction temperatures via $T_j = T_{\text{amb}} + P_{\text{dynamic}}\,\theta_{JA}$ within 0.3\% (83.8\textdegree C predicted vs.\ 84.0\textdegree C measured). On the AMD Kria KV260, Ji et al.\ \cite{r6} measure 5~V \code{VCC\_SOM} power via onboard INA260 telemetry, integrating active execution time and power into energy per inference (0.06325~J at 8.050~W SOM power for \code{deploy-n-512}) and tracking XRT busy-time duty cycles alongside AXI Performance Monitor transfer traffic (66.34~MB/execution).
+
+\paragraph{Python SimPy bridged to Vivado hardware models.} Pliatsios and Dossis \cite{r15} demonstrate a hybrid \textbf{Python + SimPy} discrete-event workflow coupled via custom TCL middleware to \textbf{Xilinx Vivado v2023.1} post-implementation timing simulation, the \textbf{Xilinx Power Estimator (XPE)} using SAIF traces, and \textbf{HotSpot} thermal modeling (\code{Sem4EDA}, evaluated over 1,250 heterogeneous IoT nodes). While \code{Sem4EDA} models a smart-city sensor telemetry network rather than frame-level computer-vision pipelines (relying solely on simulation rather than physical FPGA measurements), it validates the use of Python SimPy DES with stochastic environmental models---Gaussian sensor temperatures ($\mu = 22$\textdegree C, $\sigma = 5.2$) and Poisson network traffic---paired with a rule base evaluating Vivado/XPE/HotSpot telemetry against predefined optimal FPGA utilization thresholds, motivating fine-grained SimPy contention modeling of multi-core CPUs, queues, and DMA transfers in heterogeneous accelerators \cite{r15}.
+
+\section{Cross-Paper Comparative Synthesis and Research Gap}
+
+\subsection{Quantitative Comparison Across Verified Literature}
+
+\begin{landscape}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}p{0.6cm} p{2.4cm} p{3.1cm} p{3.4cm} p{2.5cm} p{3.4cm} p{2.4cm} p{4.6cm}@{}}
+\caption{Quantitative comparison of the surveyed works (N/R = not reported).}\label{tab:lit}\\
+\toprule
+\textbf{Ref.} & \textbf{Authors (Year)} & \textbf{Model \& input} & \textbf{Platform / precision} & \textbf{Accuracy} & \textbf{Throughput / latency} & \textbf{Power} & \textbf{Key takeaway}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Ref.} & \textbf{Authors (Year)} & \textbf{Model \& input} & \textbf{Platform / precision} & \textbf{Accuracy} & \textbf{Throughput / latency} & \textbf{Power} & \textbf{Key takeaway}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\cite{r1} & Jocher et al.\ (2026) & YOLO26n, $640{\times}640$ & Xeon CPU (ONNX) / NVIDIA T4 (TRT10 FP16) & 40.1 E2E mAP (COCO) & 38.9~ms CPU; 1.7~ms T4 & N/R & DFL removal ($-20\%$ FLOPs on YOLO11n) + default \code{[1,300,6]} NMS-free head; Top-$K$-unsupported targets fall back to non-E2E branch.\\
+\cite{r2} & Sapkota et al.\ (2026) & YOLO26n, $640{\times}640$ & CPU / NVIDIA T4 (ONNX / TRT10 FP16) & 40.1 E2E mAP (COCO) & $38.9\pm0.7$~ms CPU; $1.7\pm0.0$~ms T4 & N/R & CPU speedup and qualitative INT8 stability vs.\ transformers; no Jetson/INT8 tables.\\
+\cite{r3} & Hidayatullah \& Tubagus (2026) & YOLO26 (v8.4.14), $640{\times}640$ & Source-code analysis & COCO ref.\ \cite{r1} & N/R & N/R & Verifies C3k2, SPPF shortcut, C2PSA, DFL removal, STAL ($\geq$4 anchors for $<8{\times}8$~px), score Top-$K$.\\
+\cite{r4} & Karki et al.\ (2026) & YOLOv26n DPU-aware, 416 train / $768{\times}576$ video & Xilinx ZCU104, DPUCZDX8G B512--B4096, INT8 PTQ & 0.67 Person / 0.29 COCO mAP50-95 & \textbf{34.05~FPS (29.37~ms E2E)} at B4096 & 8.760~W (B4096) / 4.792~W (B512) Vivado & SiLU$\to$ReLU, $1{\times}1$ conv $q\odot k$, Softmax$\to$Hard-Sigmoid avoid CPU fallback; PS NMS retained.\\
+\cite{r5} & Budak et al.\ (2026) & YOLOv8m (LeakyReLU), $640{\times}640$ & KV260, DPU B4096 @ 275~MHz, INT8 PTQ (Vitis~AI 3.0) & \textbf{93.2\% mAP@50} ($-0.3$~pp vs.\ FP32) & \textbf{0.87~FPS (1,149~ms)}: 333.2~ms pre, 206.8~ms DPU, 609.0~ms post/NMS (53\%) & 8.1~W board (2.717~W Vivado) & Host preprocessing + NMS (82\% of latency) bottleneck DPU throughput.\\
+\cite{r6} & Ji et al.\ (2026) & deploy-s/n-512 (YOLOv8-style, ReLU), $512{\times}512$ & KV260, DPU B4096, INT8 PTQ (Vitis~AI 2.5) & 0.94650 mAP@50 (s) & s: 49.13~exec/s ($95.2\times$), 11.573~FPS E2E ($23.7\times$); n: \textbf{7.857~ms (127.28~FPS)} DPU & 8.735~W (s); \textbf{8.050~W} SOM (n) & Offline C2fDeploy split elimination: 9 DPU/19 CPU subgraphs $\to$ 1 DPU; host stages (76.1\%) bound E2E speedup.\\
+\cite{r7} & Amin \& Obermaisser (2025) & YOLOv5 (COCO + GTSRB) & KV260, Vitis~AI DPU, INT8 PTQ & 98.6\% classif.\ acc.\ (72 images) & 9~FPS (boundary unspecified) & 3.5~W (2.6~FPS/W) & Low-power KV260 baseline; omits model scale, DPU architecture, and latency decomposition.\\
+\cite{r8} & Amin et al.\ (2024) & YOLOv3-Tiny (BSTLD) & KV260, Vitis~AI DPU, INT8 & 99\% accuracy (abstract) & 15~FPS HD streaming & 3.5~W (4.2~FPS/W) & Early 3.5~W/15~FPS KV260 envelope without attention/split bottlenecks.\\
+\cite{r11} & Ghoniya et al.\ (2026) & YOLOv8n, $640{\times}640$, 8.7~GMACs & RPi~5 CPU (TFLite INT8) / Jetson Nano (TRT FP16) / \textbf{RPi~5 + Hailo-8} (INT8) & 0.896 mAP@.5 ($<$0.5\% drop) & CPU 2.1~FPS (335~ms); GPU 12.0--14.5~FPS (48.46~ms); \textbf{Hailo-8 60.8~FPS ($\sim$16~ms)} & CPU $\sim$15~W; GPU 6.8--10~W; \textbf{Hailo-8 $\sim$20~W (3.04~FPS/W)} & Measures $\approx$3~ms preproc + $\approx$2~ms PCIe DMA + $\approx$5~ms NMS (45.9\% CPU load); 36~MB SRAM prevents DRAM stalls.\\
+\cite{r15} & Pliatsios \& Dossis (2026) & Sem4EDA (1,250 IoT nodes) & Python/SimPy + Vivado 2023.1 + XPE/SAIF + HotSpot & $0.94\pm0.03$ F1 (simulated) & 97.8\% faster fault detection & $2.48\pm0.3$~W/node ($-23.7\%$ gating) & Validates SimPy DES with Gaussian temperature/Poisson traffic coupled to Vivado/XPE.\\
+\end{longtable}
+\end{landscape}
+
+\subsection{Research Gap and Contribution of Our Bottle-Cap Inspection Co-Design Study}
+
+Across the surveyed literature, a clear methodological gap persists:
+
+\begin{enumerate}
+\item \textbf{Isolated vs.\ system-level evaluation.} Official YOLO26 benchmarks target server Intel Xeon CPUs and NVIDIA T4 GPUs while omitting AMD Vitis~AI and Hailo exports \cite{r1}; FPGA DPU studies either retain Python PS NMS on top of DPU-aware \code{YOLOv26n} \cite{r4} or optimize \code{C2f} inference on $512{\times}512$ YOLOv8 without removing NMS or overlapping multi-core host preprocessing and DMA transfers \cite{r5,r6}; and NPU studies \cite{r11} retain $\sim$5~ms host-CPU NMS on \code{YOLOv8n} rather than co-designing an NMS-free \code{[1, 300, 6]} pipeline.
+\item \textbf{Lack of cross-architecture pipeline-concurrency comparison with a validated SimPy model.} No existing study isolates how removing DFL and NMS (\code{YOLO26n}) shifts the residual bottleneck to host-CPU preprocessing and DMA/PCIe interconnect latency, and then systematically quantifies the transition across four execution models---(1)~CPU FP32 baseline, (2)~synchronous INT8 accelerator offload, (3)~3-stage inter-frame CPU--accelerator--CPU pipelining, and (4)~multi-core host preprocessing with double-buffered asynchronous DMA overlap---under identical $640{\times}640$ industrial defect workloads on both \textbf{AMD Kria KV260} (\code{DPUCZDX8G B4096}) and \textbf{Raspberry Pi~5 + Hailo-8} (26~TOPS, PCIe Gen3).
+\end{enumerate}
+
+Our project directly addresses this gap by combining static INT8 ONNX quantization on real V~Cola bottle-cap imagery (\code{CAP\_OK} vs.\ \code{NO\_CAP\_DEFECT}), an operator-level \code{YOLO26n} graph audit, multi-configuration execution benchmarks grounded in published host/DPU/PCIe timings \cite{r4,r6,r9,r11,r13,r14}, and a \code{SimPy} discrete-event simulator \cite{r15} that cross-validates analytically derived throughput, accelerator utilization, and millijoules-per-frame energy to within 0.8\% across both heterogeneous edge architectures.
+
+\begin{thebibliography}{99}
+\small
+\bibitem{r1} G. Jocher, J. Qiu, M. Liu, S. Lyu, F. C. Akyon, and M. E. Kalfaoglu, ``Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models,'' \textit{arXiv preprint arXiv:2606.03748}, Jun. 2026. \url{https://arxiv.org/abs/2606.03748}
+\bibitem{r2} R. Sapkota, R. H. Cheppally, A. Sharda, and M. Karkee, ``YOLO26: Key Architectural Enhancements and Performance Benchmarking for Real-Time Object Detection,'' \textit{arXiv preprint arXiv:2509.25164}, Mar. 2026. \url{https://arxiv.org/abs/2509.25164}
+\bibitem{r3} P. Hidayatullah and R. Tubagus, ``YOLO26: A Comprehensive Architecture Overview and Key Improvements,'' \textit{arXiv preprint arXiv:2602.14582}, Feb. 2026. \url{https://arxiv.org/abs/2602.14582}
+\bibitem{r4} S. Karki, Q. A. Ahmed, and T. Jungeblut, ``No Attention, No Problem: DPU-Aware Attention Approximation in Modern YOLO on FPGA,'' \textit{arXiv preprint arXiv:2607.13106}, Jul. 2026. \url{https://arxiv.org/abs/2607.13106}
+\bibitem{r5} \.I. Budak, S. Bal, and H. Korkmaz, ``INT8-Quantized YOLOv8m for PCB Defect Detection on AMD Kria KV260: Accuracy and Deployment Performance Evaluation,'' \textit{Applied Sciences}, vol. 16, no. 21, p. 10965, Nov. 2026, doi: 10.3390/app162110965.
+\bibitem{r6} X. Ji, S. Hu, H. Wang, W. Hao, and X. Li, ``C2fDeploy: Function-Preserving Graph Rewriting to Eliminate Runtime Split Overhead on FPGA Deep Learning Processing Units,'' \textit{Electronics}, vol. 15, no. 19, p. 4431, Sep. 2026, doi: 10.3390/electronics15194431.
+\bibitem{r7} R. Al Amin and R. Obermaisser, ``Real-Time Object Detection and Classification using YOLO for Edge FPGAs,'' \textit{arXiv preprint arXiv:2507.18174} (accepted at 67th Int. Symp. ELMAR 2025), Jul. 2025. \url{https://arxiv.org/abs/2507.18174}
+\bibitem{r8} R. Al Amin, M. Hasan, V. Wiese, and R. Obermaisser, ``FPGA-Based Real-Time Object Detection and Classification System Using YOLO for Edge Computing,'' \textit{IEEE Access}, vol. 12, pp. 73268--73278, May 2024, doi: 10.1109/ACCESS.2024.3404623.
+\bibitem{r9} Advanced Micro Devices, Inc. (AMD/Xilinx), \textit{DPUCZDX8G for Zynq UltraScale+ MPSoCs Product Guide (PG338, v4.0)}, 2022. \url{https://docs.amd.com/r/4.0-English/pg338-dpu}
+\bibitem{r10} Advanced Micro Devices, Inc. (AMD/Xilinx), \textit{Vitis AI User Guide (UG1414), Vitis AI Model Zoo, and Kria KV260 B4096 Platform Overlays (DS986)}, 2023. \url{https://github.com/Xilinx/Vitis-AI}
+\bibitem{r11} P. Ghoniya, S. Lekhadia, S. B. V. Reddy, A. Panshala, D. Trivedi, and M. Singh, ``Comparative Benchmarking of CPU, GPU, and NPU Architectures for Real-Time YOLOv8n Inference on Embedded Edge Platforms,'' \textit{Int. J. Eng. Res. \& Technol. (IJERT)}, vol. 15, no. 03, pp. 1--6, Mar. 2026, doi: 10.5281/zenodo.18924065.
+\bibitem{r12} Hailo Technologies Ltd., \textit{Hailo Model Zoo and HailoRT INT8 Benchmark Reference (Hailo-8 26 TOPS PCIe Gen3)}, 2025. \url{https://github.com/hailo-ai/hailo_model_zoo}
+\bibitem{r13} Sixfab Inc., \textit{Raspberry Pi 5 AI HAT Benchmark: DEEPX vs.\ Hailo (Hailo-8, Hailo-8L, and Hailo-10H)}, 2026. \url{https://sixfab.com/blogs/news/raspberry-pi-5-ai-hat-benchmark-deepx-vs-hailo}
+\bibitem{r14} Raspberry Pi Ltd., \textit{Raspberry Pi AI Kit and AI HAT+ Hardware \& PCIe Gen3 Software Documentation}, 2025. \url{https://www.raspberrypi.com/documentation/accessories/ai-kit.html}
+\bibitem{r15} A. Pliatsios and M. Dossis, ``Sem4EDA: A Knowledge-Graph and Rule-Based Framework for Automated Fault Detection and Energy Optimization in EDA-IoT Systems,'' \textit{Computers}, vol. 15, no. 2, p. 103, Feb. 2026, doi: 10.3390/computers15020103.
+\end{thebibliography}
+
+\end{document}

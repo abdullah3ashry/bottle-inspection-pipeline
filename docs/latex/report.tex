@@ -1,0 +1,256 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{common}
+
+\title{\projecttitle}
+\author{}
+\date{}
+
+\begin{document}
+
+\coverpage{Project Report}{Pipeline Optimization of a Real-Time YOLO26n Cap-Inspection Workload on Edge FPGA and NPU Platforms}
+
+\begin{abstract}
+\noindent We study how the end-to-end throughput of a real-time bottle-cap inspection workload depends on the surrounding software pipeline rather than on raw accelerator speed. The workload is a custom two-class (\code{cap\_missing}, \code{cap\_ok}) grayscale V~Cola detector based on Ultralytics \textbf{YOLO26n} with an NMS-free end-to-end head ($640{\times}640$ input, $[1,300,6]$ output), quantized to INT8 with calibrated static post-training quantization (PTQ). Four pipeline configurations---a sequential CPU baseline, synchronous accelerator offload, a 3-stage bounded-queue pipeline, and an asynchronous double-buffered pipeline with multi-core preprocessing---are implemented and benchmarked on two timing-calibrated edge platform profiles: the \textbf{AMD Kria KV260} (4$\times$ Cortex-A53 + DPU B4096) and the \textbf{Raspberry Pi~5 + Hailo-8} (4$\times$ Cortex-A76 + 26~TOPS NPU). A SimPy discrete-event simulator is validated against the live pipelines. Static INT8 quantization shrinks the model $3.24\times$ (9.41~MB $\to$ 2.90~MB) with \emph{no} loss in mAP@50 (98.09\% $\to$ 98.72\%). The fully optimized pipeline improves throughput by $19.2\times$ on KV260 (4.28 $\to$ 81.94~FPS) and $18.9\times$ on Raspberry~Pi~5 + Hailo-8 (13.63 $\to$ 256.99~FPS), reaching 98\% of the accelerator-bound ceiling, and the simulator agrees with the live pipelines to within 0.74\% FPS error.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%--------------------------------------------------------------------
+\section{Introduction}
+
+Automated visual inspection on a beverage-filling line must classify every can within a millisecond-scale conveyor budget. Missing caps (\code{NO\_CAP\_DEFECT}) must be rejected reliably, while intact cans (\code{CAP\_OK}) must pass. Modern edge accelerators (FPGA DPUs and ASIC NPUs) execute INT8 convolutional networks in a few milliseconds, so the \emph{rest} of the pipeline---image acquisition, preprocessing, host--accelerator transfers, post-processing---quickly becomes the dominant cost. This is an instance of Amdahl's Law, and published measurements confirm it on both target platforms: on KV260, host stages made up 76--82\% of frame latency even after DPU-side optimization \cite{r5,r6}; on Raspberry~Pi~5 + Hailo-8, preprocessing, PCIe DMA and NMS consumed 10--13~ms around a $\sim$16~ms inference \cite{r11}.
+
+\paragraph{Research question.} \emph{How much end-to-end throughput, accelerator utilization and energy efficiency can be gained purely by reorganizing the application pipeline (pipelining and asynchronous overlap) around a fixed accelerator, and how does the gain differ between an FPGA DPU platform and an NPU platform?}
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A reproducible NMS-free YOLO26n cap-inspection vision pipeline with calibrated static INT8 PTQ (QDQ) and a documented accuracy comparison against FP32 and dynamic INT8.
+\item Four pipeline configurations behind a common \code{BaseAccelerator} interface, runnable on a laptop with timing-calibrated simulated accelerators and swappable for real VART / HailoRT adapters.
+\item A SimPy discrete-event model of the multi-core host, bus and accelerator, validated against the live pipelines (max.\ 0.74\% FPS error).
+\item A cross-platform comparison of throughput, latency, utilization and energy per frame, with an analytical bottleneck explanation.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Background and Related Work}
+
+\paragraph{YOLO26n.} YOLO26 removes Distribution Focal Loss and trains dual one-to-many/one-to-one heads, so the deployed one-to-one head emits at most 300 detections directly, with no NMS \cite{r1,r3}. This simplifies export and removes a latency-variable host stage---attractive for accelerators whose toolchains lack NMS support.
+
+\paragraph{FPGA DPU on KV260.} The \code{DPUCZDX8G B4096} executes up to 4096 INT8 operations per cycle ($\approx$1.13~TOPS at 275~MHz) and is programmed through Vitis~AI/VART \cite{r9,r10}. Unsupported operators (e.g.\ \code{Split}, softmax attention, \code{SiLU}) fall back to the ARM host and fragment the graph \cite{r4,r6}.
+
+\paragraph{Hailo-8 NPU on Raspberry~Pi~5.} The 26-TOPS Hailo-8 is attached over PCIe Gen3~x1 and keeps weights in on-chip SRAM, making inference fast but host-side work decisive \cite{r11,r12,r13,r14}.
+
+\paragraph{Gap.} Prior work either keeps NMS on the host \cite{r4,r11} or optimizes the model graph only \cite{r6}. None compares pipeline-level concurrency strategies for an NMS-free model across both platform families with a validated simulator. A full treatment is given in the accompanying \emph{Literature Review}.
+
+%--------------------------------------------------------------------
+\section{System Design}
+
+\subsection{Target platforms}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Calibrated hardware profiles (\code{config/hardware\_profiles.json}).}
+\begin{tabular}{@{}p{4.2cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+\textbf{Parameter} & \textbf{KV260 (\code{kv260\_dpu})} & \textbf{RPi~5 + Hailo-8 (\code{rpi5\_hailo8})}\\
+\midrule
+Host CPU & 4$\times$ Cortex-A53 @ 1.5~GHz & 4$\times$ Cortex-A76 @ 2.4~GHz\\
+Accelerator & FPGA DPU B4096 (1 runner) & Hailo-8, 26~TOPS (1 runner)\\
+Interconnect & AXI DMA & PCIe Gen3 x1\\
+Acquisition & 2.0~ms & 1.5~ms\\
+Preprocess (1 core) & 10.5~ms & 3.2~ms\\
+CPU FP32 inference & 220.0~ms & 68.0~ms\\
+Host$\to$accel / infer / accel$\to$host & 1.5 / 12.0 / 0.8~ms & 1.2 / 3.8 / 0.6~ms\\
+Postprocess (NMS-free) & 1.0~ms & 0.4~ms\\
+Decision & 0.2~ms & 0.1~ms\\
+Power idle / CPU / accel & 4.5 / +3.0 / +3.5~W & 3.0 / +3.2 / +2.5~W\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Vision pipeline}
+
+Each frame passes through five stages: \textbf{acquisition} $\to$ \textbf{preprocess} (BGR$\to$gray, letterbox to $640{\times}640$ with pad value 114, divide by 255, replicate the gray plane to three channels) $\to$ \textbf{accelerator inference} (host$\to$device transfer, INT8 inference, device$\to$host transfer) $\to$ \textbf{postprocess} (keep rows with $\mathrm{conf}\ge0.5$ from the $[1,300,6]$ tensor and undo the letterbox; no NMS) $\to$ \textbf{decision}. The decision rule is fail-safe: any \code{cap\_missing} detection yields \code{NO\_CAP\_DEFECT} (reject); otherwise a \code{cap\_ok} detection yields \code{CAP\_OK} (pass); an empty detection list is rejected.
+
+\subsection{Four pipeline configurations}
+
+\begin{table}[H]
+\centering
+\caption{Pipeline configurations.}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Config} & \textbf{Description}\\
+\midrule
+1 & Sequential, CPU-only FP32 inference (baseline).\\
+2 & Sequential with INT8 accelerator offload; the host waits for each frame.\\
+3 & Three-stage pipeline (preprocess / accelerator / postprocess) connected by bounded queues; different frames occupy different stages concurrently.\\
+4 & Asynchronous double-buffered accelerator submission with a multi-worker preprocessing thread pool, hiding DMA/PCIe transfers and keeping the accelerator busy.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All configurations use the same \code{BaseAccelerator} contract (\code{infer()} and \code{infer\_async()}), so the simulated accelerator can be replaced by a VART DPU or HailoRT adapter without touching pipeline code.
+
+\subsection{Simulation layers}
+
+Two complementary layers are used. The \emph{live Python pipelines} run real ONNX inference outputs on 62 real can photographs, with accelerator time reproduced by a lock-protected, timing-calibrated \code{SimulatedAccelerator}. The \emph{SimPy simulator} models 4 ARM cores, one bus and one accelerator in deterministic virtual time with 4\% Gaussian jitter, removing laptop OS noise and enabling design-space sweeps.
+
+%--------------------------------------------------------------------
+\section{Experimental Methodology}
+
+\paragraph{Dataset.} 62 real V~Cola can photographs ($1440{\times}1920$) with 122 ground-truth boxes (61 \code{cap\_missing}, 61 \code{cap\_ok}); frame-level verdicts: 47 \code{NO\_CAP\_DEFECT}, 15 \code{CAP\_OK}.
+
+\paragraph{Quantization.} Calibrated static PTQ in QDQ format: \code{QUInt8} activations, per-channel \code{QInt8} \code{Conv} weights, MinMax calibration; 47 head-decode/Top-$K$/spatial-attention nodes are kept in FP32. We compare FP32, dynamic INT8 and static INT8 at confidence threshold 0.50 and IoU 0.50, plus 101-point interpolated mAP@50.
+
+\paragraph{Pipeline benchmarks.} Each configuration processes 100 frames per trial (frames loop over the 62 images), 3 trials per configuration per platform. Logged per frame: stage timestamps, E2E latency, CPU utilization, accelerator utilization, peak RSS memory; energy per frame is computed from the power profile.
+
+\paragraph{Simulator validation.} FPS from SimPy is compared to live FPS; sweeps over queue depth $\{1,2,4,8,16\}$ and preprocessing workers $\{1,2,3,4\}$.
+
+%--------------------------------------------------------------------
+\section{Results}
+
+\subsection{Quantization accuracy}
+
+\begin{table}[H]
+\centering
+\caption{FP32 vs.\ dynamic INT8 vs.\ calibrated static INT8 on 62 images.}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Metric} & \textbf{FP32} & \textbf{Dynamic INT8} & \textbf{Static INT8 (QDQ)}\\
+\midrule
+Model size & 9.41~MB & 2.75~MB & \textbf{2.90~MB} ($3.24\times$)\\
+Micro precision & 90.32\% & 90.91\% & \textbf{91.60\%}\\
+Micro recall & 91.80\% & 81.97\% & \textbf{89.34\%}\\
+Micro F1 & 91.06\% & 86.21\% & \textbf{90.46\%}\\
+Macro mAP@50 & 98.09\% & 97.01\% & \textbf{98.72\%}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Static PTQ recovers almost all recall lost by dynamic INT8 (+7.38 points) and slightly exceeds FP32 in mAP@50. Frame-level decision accuracy is 95.16\% for both FP32 and static INT8, FP32-vs-INT8 verdict agreement is 96.77\%, and the mean IoU of matched boxes is 0.9713. Measured on the local CPU, static INT8 is 42.4\% faster than dynamic INT8 (31.88 $\to$ 18.36~ms). Host stage timing shows that \code{preprocess} (2.72~ms) is $31\times$ more expensive than the NMS-free \code{postprocess} (0.088~ms), i.e.\ about 97\% of host vision work, which is why Config~4 parallelizes preprocessing.
+
+\subsection{Pipeline performance}
+
+\begin{table}[H]
+\centering
+\caption{Measured pipeline results (100 frames per configuration; sim.\ err.\ = $|$FPS$_{\text{sim}}-$FPS$_{\text{live}}|/$FPS$_{\text{live}}$).}
+\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Platform} & \textbf{Cfg} & \textbf{FPS} & \textbf{E2E (ms)} & \textbf{Accel.\ util.} & \textbf{mJ/frame} & \textbf{Sim.\ err.}\\
+\midrule
+KV260 & 1 & 4.28 & 233.75 & 0.0\% & 1756.3 & 0.15\%\\
+KV260 & 2 & 35.62 & 28.05 & 42.7\% & 209.6 & 0.01\%\\
+KV260 & 3 & 69.15 & 77.06 & 83.0\% & 148.1 & 0.004\%\\
+KV260 & 4 & \textbf{81.94} & 102.73 & 98.3\% & \textbf{137.8} & 0.60\%\\
+\midrule
+RPi5 + Hailo-8 & 1 & 13.63 & 73.29 & 0.0\% & 454.8 & 0.03\%\\
+RPi5 + Hailo-8 & 2 & 92.22 & 10.83 & 35.0\% & 58.7 & 0.17\%\\
+RPi5 + Hailo-8 & 3 & 175.37 & 31.17 & 66.6\% & 43.1 & 0.69\%\\
+RPi5 + Hailo-8 & 4 & \textbf{256.99} & 32.43 & 97.7\% & \textbf{37.8} & 0.74\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Config~4 improves throughput by $19.2\times$ on KV260 and $18.9\times$ on Raspberry~Pi~5 + Hailo-8 relative to the CPU baseline, and cuts energy per frame by $12.7\times$ and $12.0\times$ respectively. Moving from synchronous offload (Config~2) to the fully overlapped pipeline (Config~4) adds a further $2.3\times$ (KV260) and $2.8\times$ (RPi~5). Note the throughput--latency trade-off: queues and buffering raise E2E latency per frame (e.g.\ 28 $\to$ 103~ms on KV260) while maximizing throughput; a line with a hard per-can latency deadline would choose a shallow queue depth.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/fig1_latency_comparison.png}
+\caption{End-to-end vs.\ inference latency per configuration and platform.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/fig2_fps_scaling.png}
+\caption{Throughput scaling across Configurations 1--4.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/fig3_gantt_overlap.png}
+\caption{Gantt chart of five consecutive frames on KV260: sequential offload (Config~2, top) vs.\ overlapped asynchronous pipeline (Config~4, bottom).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/fig4_util_energy.png}
+\caption{CPU/accelerator utilization and energy per frame.}
+\end{figure}
+
+\subsection{Analytical explanation}
+
+Let $t_{\text{acq}}, t_{\text{pre}}, t_{\text{acc}}, t_{\text{post}}, t_{\text{dec}}$ be the stage times of Table~1. For the sequential configurations
+\[
+\text{FPS}_{1,2} = \frac{1000}{t_{\text{acq}} + t_{\text{pre}} + t_{\text{inf}} + t_{\text{post}} + t_{\text{dec}}},
+\]
+which gives 4.28~FPS (KV260, 233.7~ms) and 13.7~FPS (RPi, 73.2~ms) for Config~1, and 35.7 and 92.6~FPS for Config~2 using the accelerator stage---matching the measurements. Pipelining makes throughput limited by the slowest resource: for Config~3 this is the accelerator stage including transfers (14.3~ms $\Rightarrow$ 69.9~FPS on KV260; 5.6~ms $\Rightarrow$ 178.6~FPS on RPi). Double-buffering in Config~4 hides transfers so only pure inference limits throughput (12.0~ms $\Rightarrow$ 83.3~FPS; 3.8~ms $\Rightarrow$ 263~FPS). Observed Config~4 results reach 98.3\% and 97.7\% of these ceilings, so remaining gains must come from a faster accelerator, not from the software pipeline.
+
+\subsection{Design-space sweeps}
+
+\begin{table}[H]
+\centering
+\caption{Config~4 FPS vs.\ number of preprocessing workers (queue depth 4).}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Workers} & 1 & 2 & 3 & 4\\
+\midrule
+KV260 & 78.8 & \textbf{82.4} & 82.2 & 81.9\\
+RPi~5 + Hailo-8 & 208.7 & \textbf{258.9} & 258.2 & 257.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two preprocessing workers saturate the accelerator on both platforms; additional workers only add latency. Queue depth has almost no effect on throughput (KV260 Config~4: 81.8--82.7~FPS for depths 1--16) but grows E2E latency from 60~ms to 203~ms, so a depth of 1--2 is the better operating point when latency matters. The KV260 profile is more host-bound (10.5~ms single-core preprocessing on the A53), which motivates the ``what-if'' of offloading grayscale and letterboxing into FPGA fabric (10.5 $\to$ $\sim$1.5~ms).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/fig5_simpy_validation_sweep.png}
+\caption{SimPy vs.\ live pipeline validation across queue depths and worker counts.}
+\end{figure}
+
+%--------------------------------------------------------------------
+\section{Discussion}
+
+\begin{itemize}
+\item \textbf{Accelerator speed is not the whole story.} Even with a 12~ms (KV260) or 3.8~ms (Hailo-8) inference, the sequential Config~2 leaves the accelerator idle 57\% / 65\% of the time. Overlap, not a faster accelerator, produced the largest additional gain.
+\item \textbf{NMS-free output simplifies the host.} Post-processing costs 0.088~ms locally (1.0 / 0.4~ms in the profiles), versus the 0.6~s NMS-dominated post-processing reported for YOLOv8m on KV260 \cite{r5}.
+\item \textbf{Platform asymmetry.} The Hailo-8 platform wins on absolute FPS (257 vs.\ 82) and energy per frame (37.8 vs.\ 137.8~mJ), largely because of its faster host CPU and PCIe-attached SRAM-based NPU; the KV260 offers FPGA programmability, which could move preprocessing off the A53 cores.
+\item \textbf{Static PTQ matters.} Calibrated activation ranges eliminated the borderline false rejects seen with dynamic INT8.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Limitations and Threats to Validity}
+
+\begin{itemize}
+\item Accelerator and host stage timings come from published measurements and vendor data (\code{literature\_defaults\_replace\_with\_board\_measurements}); throughput numbers are therefore \emph{calibrated-simulation} results, not measurements on physical KV260 / Hailo-8 boards. Physical deployment (\code{.xmodel} via Vitis~AI, \code{.hef} via Hailo Dataflow Compiler) is the planned follow-on step.
+\item Accuracy is evaluated on a 62-image validation snapshot, and the same images are used for static-PTQ calibration in this self-contained repository; the planned hardware flow calibrates on a separate 245-image training split.
+\item Unmodified YOLO26n contains \code{C2PSA} attention and \code{SiLU}, which can cause CPU fallbacks on the DPU unless DPU-aware modifications \cite{r4} are applied.
+\item Power is a three-level model (idle/CPU/accelerator increments), not board telemetry.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Conclusion}
+
+A calibrated INT8 NMS-free YOLO26n keeps (and marginally improves) detection quality while shrinking $3.24\times$. Reorganizing the application pipeline alone---bounded-queue pipelining, asynchronous double-buffering and two parallel preprocessing workers---raised throughput by roughly $19\times$ over the CPU baseline on both platforms, drove the accelerator to $\sim$98\% utilization and reduced energy per frame by $\sim$12$\times$. A validated SimPy model reproduces the live pipelines within 0.74\%, making it a trustworthy tool for planning the physical KV260 and Raspberry~Pi~5 + Hailo-8 deployment.
+
+\paragraph{Future work.} Deploy on physical boards and replace calibrated profiles with measurements; evaluate DPU-aware YOLO26n modifications; offload preprocessing to FPGA fabric; calibrate on the held-out-split dataset.
+
+%--------------------------------------------------------------------
+\begin{thebibliography}{99}
+\small
+\bibitem{r1} G. Jocher \emph{et al.}, ``Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models,'' \textit{arXiv:2606.03748}, 2026.
+\bibitem{r3} P. Hidayatullah and R. Tubagus, ``YOLO26: A Comprehensive Architecture Overview and Key Improvements,'' \textit{arXiv:2602.14582}, 2026.
+\bibitem{r4} S. Karki, Q. A. Ahmed, and T. Jungeblut, ``No Attention, No Problem: DPU-Aware Attention Approximation in Modern YOLO on FPGA,'' \textit{arXiv:2607.13106}, 2026.
+\bibitem{r5} \.I. Budak, S. Bal, and H. Korkmaz, ``INT8-Quantized YOLOv8m for PCB Defect Detection on AMD Kria KV260,'' \textit{Applied Sciences}, vol. 16, no. 21, p. 10965, 2026.
+\bibitem{r6} X. Ji \emph{et al.}, ``C2fDeploy: Function-Preserving Graph Rewriting to Eliminate Runtime Split Overhead on FPGA DPUs,'' \textit{Electronics}, vol. 15, no. 19, p. 4431, 2026.
+\bibitem{r9} AMD/Xilinx, \textit{DPUCZDX8G for Zynq UltraScale+ MPSoCs Product Guide (PG338)}, 2022.
+\bibitem{r10} AMD/Xilinx, \textit{Vitis AI User Guide (UG1414)}, 2023.
+\bibitem{r11} P. Ghoniya \emph{et al.}, ``Comparative Benchmarking of CPU, GPU, and NPU Architectures for Real-Time YOLOv8n Inference on Embedded Edge Platforms,'' \textit{IJERT}, vol. 15, no. 03, 2026.
+\bibitem{r12} Hailo Technologies Ltd., \textit{Hailo Model Zoo and HailoRT Benchmark Reference}, 2025.
+\bibitem{r13} Sixfab Inc., \textit{Raspberry Pi 5 AI HAT Benchmark: DEEPX vs.\ Hailo}, 2026.
+\bibitem{r14} Raspberry Pi Ltd., \textit{Raspberry Pi AI Kit and AI HAT+ Documentation}, 2025.
+\end{thebibliography}
+
+\end{document}

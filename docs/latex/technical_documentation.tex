@@ -1,0 +1,316 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{common}
+
+\begin{document}
+
+\coverpage{Technical Documentation}{Architecture, Interfaces, Build and Operation Guide}
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\newpage
+
+%--------------------------------------------------------------------
+\section{Overview}
+
+This document describes the software that implements a real-time bottle-cap inspection pipeline built around a custom \textbf{YOLO26n} detector, and explains how to install, run, extend and deploy it. It is the developer-facing companion to the \emph{Project Report} (results and analysis) and the \emph{Literature Review} (background).
+
+\paragraph{Function.} For each camera frame of a V~Cola can, the system decides \code{CAP\_OK} (pass) or \code{NO\_CAP\_DEFECT} (reject). The detector has two classes: \code{0: cap\_missing}, \code{1: cap\_ok}.
+
+\paragraph{Targets.} Two edge platforms are modeled, each as a host CPU plus one accelerator:
+\begin{itemize}
+\item \code{kv260\_dpu}: AMD Kria KV260, 4$\times$ Cortex-A53 @ 1.5~GHz, FPGA DPU B4096 over AXI DMA.
+\item \code{rpi5\_hailo8}: Raspberry~Pi~5, 4$\times$ Cortex-A76 @ 2.4~GHz, Hailo-8 (26~TOPS) over PCIe Gen3~x1.
+\end{itemize}
+
+\paragraph{Operating modes.} Development runs on a laptop (Windows/macOS/Linux) using ONNX Runtime and a timing-calibrated \code{SimulatedAccelerator}. Production would use the same pipeline code with a hardware adapter (VART or HailoRT) implementing the same interface.
+
+%--------------------------------------------------------------------
+\section{System Architecture}
+
+\subsection{Data flow}
+
+\begin{lstlisting}
+ frame (BGR, HxWx3 uint8)
+   |  acquisition   (cv2.imread / camera)
+   v
+ preprocess  : BGR->gray, letterbox 640x640 (pad 114), /255, replicate to 3 ch
+   |  tensor (1,3,640,640) float32
+   v
+ accelerator : host->device transfer, INT8 inference, device->host transfer
+   |  raw (1,300,6) = [x1,y1,x2,y2,conf,class_id]   (NMS-free)
+   v
+ postprocess : keep conf >= 0.5, undo letterbox
+   |  list[{bbox, conf, class_id}]
+   v
+ decision    : CAP_OK / NO_CAP_DEFECT
+\end{lstlisting}
+
+\subsection{Layered design}
+
+\begin{table}[H]
+\centering
+\caption{Software layers.}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Layer} & \textbf{Directory} & \textbf{Responsibility}\\
+\midrule
+Vision stages & \code{vision/} & Pure functions: preprocess, postprocess, decision; abstract \code{BaseAccelerator}.\\
+Pipelines & \code{pipelines/} & Four execution strategies (Configs 1--4), shared helpers, simulated accelerator.\\
+Simulator & \code{simulator/} & SimPy discrete-event model of host cores, bus and accelerator.\\
+Benchmarks & \code{benchmarks/} & Quantization, evaluation, metrics logging, experiment runner, plotting.\\
+Configuration & \code{config/} & \code{hardware\_profiles.json}: single source of truth for timing and power.\\
+Models/Data & \code{models/}, \code{data/} & ONNX/PT models; images, labels, golden reference outputs.\\
+Docs & \code{docs/} & Design notes, decision log, reports, references, LaTeX sources.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Repository layout}
+
+\begin{lstlisting}
+bottle-inspection-pipeline/
+  config/hardware_profiles.json
+  data/ data.yaml  sample_images/ (62)  valid_labels/  golden/ (9)
+        sample_labels.json
+  models/ cap_best.pt  cap_fp32.onnx  cap_int8.onnx
+  vision/ preprocess.py postprocess.py decision.py base_accelerator.py
+  pipelines/ common.py simulated_accelerator.py
+             config1_seq_cpu.py config2_seq_accel.py
+             config3_pipelined.py config4_async_opt.py
+  simulator/architecture_sim.py
+  benchmarks/ evaluate_quantization.py quantize_static_int8.py
+              metrics_logger.py run_experiments.py plot_results.py
+              results/ (CSV, JSON)
+  demo.py   requirements.txt   README.md
+  docs/ figures/ references/ samples/ latex/
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\section{Model Specification}
+
+\begin{table}[H]
+\centering
+\caption{Model artifacts in \code{models/}.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{File} & \textbf{Description} & \textbf{Size}\\
+\midrule
+\code{cap\_best.pt} & Ultralytics YOLO26n checkpoint (training output) & 5.2~MB\\
+\code{cap\_fp32.onnx} & FP32 export, opset 18, static shape, NMS-free head & 9.41~MB\\
+\code{cap\_int8.onnx} & Static PTQ, QDQ format, calibrated & 2.90~MB\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Input:} \code{[1,3,640,640]} \code{float32}, values in $[0,1]$; a gray image replicated into 3 channels.
+\item \textbf{Output:} \code{[1,300,6]}; each row is \code{[x1, y1, x2, y2, conf, class\_id]} in 640$\times$640 letterboxed pixel coordinates. At most 300 rows; unused rows have low confidence.
+\item \textbf{Head:} DFL-free, end-to-end one-to-one (NMS-free); no \code{NMSBoxes} call is allowed anywhere in the code.
+\item \textbf{Quantization:} \code{QuantFormat.QDQ}; \code{QUInt8} activations, per-channel \code{QInt8} \code{Conv} weights; \code{CalibrationMethod.MinMax}; 47 head-decode/Top-$K$/attention nodes remain FP32.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Module and Interface Reference}
+
+All components must follow these locked signatures.
+
+\subsection{\code{vision/preprocess.py}}
+\begin{lstlisting}[language=Python]
+def preprocess(frame_bgr: np.ndarray) -> tuple[np.ndarray, float, tuple[int, int]]:
+\end{lstlisting}
+Input: BGR \code{uint8} image of shape \code{(H,W,3)}. Steps: (1)~\code{cv2.COLOR\_BGR2GRAY}; (2)~letterbox to 640$\times$640, pad value 114; (3)~\code{float32/255}; (4)~replicate to 3 channels. Returns \code{(tensor, ratio, (pad\_w, pad\_h))} with tensor shape \code{(1,3,640,640)}.
+
+\subsection{\code{vision/postprocess.py}}
+\begin{lstlisting}[language=Python]
+def postprocess(raw_output: np.ndarray, ratio: float,
+                pad: tuple[int, int], conf_thresh: float = 0.5) -> list[dict]:
+\end{lstlisting}
+Keeps rows with \code{conf >= conf\_thresh}, then maps coordinates back to the original image: $x = (x' - \mathrm{pad}_w)/\mathrm{ratio}$, $y = (y' - \mathrm{pad}_h)/\mathrm{ratio}$. Returns dicts \code{\{"bbox": [x1,y1,x2,y2], "conf": float, "class\_id": int\}}.
+
+\subsection{\code{vision/decision.py}}
+\begin{lstlisting}[language=Python]
+def decide(detections: list[dict]) -> str:
+\end{lstlisting}
+Returns \code{"NO\_CAP\_DEFECT"} if any detection has \code{class\_id == 0}; else \code{"CAP\_OK"} if any has \code{class\_id == 1}; else \code{"NO\_CAP\_DEFECT"} (fail-safe for empty detections).
+
+\subsection{\code{vision/base\_accelerator.py}}
+\begin{lstlisting}[language=Python]
+class BaseAccelerator:
+    def infer(self, input_tensor) -> tuple[np.ndarray, dict[str, float]]: ...
+    def infer_async(self, input_tensor) -> concurrent.futures.Future: ...
+    def close(self) -> None: ...
+\end{lstlisting}
+\code{infer} is abstract and returns \code{(raw\_output, timing)} where \code{timing = \{"h2d\_ms", "infer\_ms", "d2h\_ms", "total\_accel\_ms"\}}. \code{infer\_async} submits \code{infer} to a single FIFO worker thread (one physical accelerator); \code{future.result()} yields the same tuple. Implementations: \code{SimulatedAccelerator} (laptop), \code{VartDPUAccelerator} (KV260) and \code{HailoAccelerator} (RPi~5), the last two being deployment adapters.
+
+\subsection{\code{pipelines/simulated\_accelerator.py}}
+\begin{lstlisting}[language=Python]
+SimulatedAccelerator(profile_name: str,
+                     model_path: str = "models/cap_int8.onnx",
+                     use_cache: bool = True)
+\end{lstlisting}
+Holds one \code{threading.Lock} representing the single accelerator and occupies it for the calibrated time (14.3~ms for \code{kv260\_dpu} = 1.5+12.0+0.8; 5.6~ms for \code{rpi5\_hailo8} = 1.2+3.8+0.6). With \code{use\_cache=True} the real ONNX output for each distinct tensor is computed once outside the timed section and replayed, giving stable benchmark timing; with \code{use\_cache=False} real inference runs inside the lock each call (used for parity tests and demos). Waiting uses coarse sleep plus a 2~ms \code{perf\_counter} busy-wait so that the 15.6~ms Windows timer tick cannot overshoot short targets.
+
+\subsection{\code{benchmarks/metrics\_logger.py}}
+\begin{lstlisting}[language=Python]
+def log_frame(self, frame_id, t_acq_start, t_pre_start, t_pre_end,
+              t_xfer_ms, t_infer_start, t_infer_end,
+              t_post_start, t_post_end, decision) -> None
+def save(self) -> dict
+\end{lstlisting}
+Thread-safe. \code{save()} writes \code{\{platform\}\_\{config\}\_frames.csv} and \code{\_summary.json} containing \code{fps}, \code{avg\_e2e\_ms}, \code{p95\_e2e\_ms}, \code{avg\_infer\_ms}, \code{avg\_xfer\_ms}, \code{cpu\_util\_pct}, \code{accel\_util\_pct} and \code{peak\_mem\_mb} (process RSS via \code{psutil}).
+
+%--------------------------------------------------------------------
+\section{Pipeline Configurations}
+
+\begin{table}[H]
+\centering
+\caption{Implementation details of each configuration.}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Cfg} & \textbf{File} & \textbf{Mechanism}\\
+\midrule
+1 & \code{config1\_seq\_cpu.py} & Single thread; FP32 CPU inference (profile time 220/68~ms).\\
+2 & \code{config2\_seq\_accel.py} & Single thread; blocking accelerator call.\\
+3 & \code{config3\_pipelined.py} & Three threads (pre / accelerator / post) joined by two \code{queue.Queue(queue\_depth)} (default depth 4).\\
+4 & \code{config4\_async\_opt.py} & \code{DoubleBufferedAccelerator} (pool of 2) hides transfers; \code{ThreadPoolExecutor(workers)} preprocessing (default 2); \code{Queue(4)} for preprocessed frames, \code{Queue(2)} of in-flight futures kept in frame order.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each module exposes a \code{run(profile, num\_frames, \ldots)} function returning a summary dictionary and is executable as a script. Common helpers in \code{pipelines/common.py} provide stage loading, timing and the CLI (\code{--profile}, \code{--frames}).
+
+\subsection{Throughput model}
+
+For a pipelined configuration, steady-state throughput is bounded by the slowest resource:
+\[
+\mathrm{FPS}_{\max} = \frac{1000}{\max\left(t_{\text{pre}}/W,\; t_{\text{acc}},\; t_{\text{post}}\right)}\quad [\text{ms}],
+\]
+with $W$ preprocessing workers and $t_{\text{acc}}$ the accelerator stage (including transfers for Config~3, inference only for Config~4). This predicts 69.9 / 83.3~FPS (KV260, Configs 3/4) and 178.6 / 263~FPS (RPi~5), against 69.2 / 81.9 and 175.4 / 257.0 measured.
+
+%--------------------------------------------------------------------
+\section{Hardware Profiles and Configuration}
+
+\code{config/hardware\_profiles.json} holds, per platform: CPU (architecture, cores, clock), accelerator (name, runners, interconnect, async support), \code{stage\_latencies\_ms} (acquisition, \code{preprocess\_1\_core}, \code{cpu\_only\_inference\_fp32}, \code{host\_to\_accel\_transfer}, \code{accel\_inference\_int8}, \code{accel\_to\_host\_transfer}, \code{postprocess\_1\_core}, \code{decision}) and \code{power\_watts} (idle, CPU incremental, accelerator incremental).
+
+\textbf{Energy per frame:}
+\[
+E_{\text{frame}} = \frac{P_{\text{idle}} + u_{\text{cpu}}P_{\text{cpu}} + u_{\text{acc}}P_{\text{acc}}}{\mathrm{FPS}}
+\]
+where $u$ are measured utilizations. The profile is marked \code{literature\_defaults\_replace\_with\_board\_measurements}: to adapt to real hardware, replace the timing values with measured values---no code change is required.
+
+%--------------------------------------------------------------------
+\section{SimPy Architecture Simulator}
+
+\code{simulator/architecture\_sim.py} models \code{simpy.Resource}s for the 4 ARM cores, the interconnect and the accelerator; stage durations come from the selected profile with 4\% Gaussian jitter. It supports Configs 1--4 and reports FPS, average E2E latency, CPU/accelerator utilization and energy per frame.
+
+\begin{lstlisting}
+python simulator/architecture_sim.py --profile kv260_dpu
+python simulator/architecture_sim.py --profile rpi5_hailo8 --sweep
+\end{lstlisting}
+
+\code{--sweep} evaluates queue depth $\{1,2,4,8,16\}$ for Configs 3 and 4 and workers $\{1,2,3,4\}$ for Config~4, writing \code{benchmarks/results/simpy\_results.csv}. The model agrees with live pipelines within 0.00--0.74\% FPS error.
+
+%--------------------------------------------------------------------
+\section{Installation and Usage}
+
+\subsection{Prerequisites}
+Python \textbf{3.11 or 3.12} (newer versions lack prebuilt wheels for \code{onnxruntime} and \code{ultralytics}), Git, and optionally VS Code. Dependencies: \code{ultralytics}, \code{opencv-python}, \code{onnxruntime}, \code{simpy>=4.1.2}, \code{psutil}, \code{pandas}, \code{matplotlib}, \code{numpy}.
+
+\subsection{Setup}
+\begin{lstlisting}
+py -3.12 -m venv .venv            # Windows
+.venv\Scripts\Activate.ps1
+# macOS/Linux:  python3.12 -m venv .venv ; source .venv/bin/activate
+pip install -r requirements.txt
+\end{lstlisting}
+
+\subsection{Common commands}
+\begin{lstlisting}
+python demo.py                                    # live Config 1 vs 4, both platforms
+python -m pipelines.config4_async_opt --profile rpi5_hailo8 --frames 100
+python benchmarks/run_experiments.py              # 3 trials x 100 frames x 4 cfgs x 2 platforms
+python benchmarks/plot_results.py                 # regenerate docs/figures/fig1..fig5
+python simulator/architecture_sim.py --sweep      # SimPy design-space sweep
+python benchmarks/quantize_static_int8.py         # regenerate cap_int8.onnx
+python benchmarks/quantize_static_int8.py --compare-methods
+python benchmarks/evaluate_quantization.py        # 62-image FP32 vs INT8 evaluation
+\end{lstlisting}
+
+\subsection{Outputs}
+\begin{itemize}
+\item \code{benchmarks/results/}: per-frame CSV, per-run summary JSON, \code{master\_summary.csv}, \code{simpy\_results.csv}, \code{quantization\_metrics.json}.
+\item \code{docs/figures/}: \code{fig1}--\code{fig5} at 300~DPI.
+\item \code{docs/samples/}: FP32 vs.\ INT8 side-by-side detection panels (git-ignored).
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Data, Validation and Testing}
+
+\begin{itemize}
+\item \textbf{Golden parity.} \code{data/golden/expected\_outputs.json} holds reference outputs for 9 photos. The vision stages match 100\% of detections with max score error 0.000042 and max box error 0.0498~px.
+\item \textbf{Dataset.} \code{data/sample\_images/} (62 images, $1440{\times}1920$), \code{data/valid\_labels/} (YOLO format), \code{data/sample\_labels.json} (pixel \code{xyxy}, class ids and expected decision; 15 \code{CAP\_OK}, 47 \code{NO\_CAP\_DEFECT}).
+\item \textbf{Accuracy evaluation.} Greedy 1-to-1 matching at IoU $\ge 0.5$, \code{conf} $\ge 0.50$; mAP@50 from a 101-point PR curve with \code{conf} $\ge 0.001$.
+\item \textbf{Simulator validation.} Compare \code{sim\_fps} with live \code{fps} in \code{master\_summary.csv} (column \code{sim\_error\_pct}).
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Deployment Roadmap to Physical Boards}
+
+\subsection{KV260 (Vitis AI)}
+\begin{enumerate}
+\item Apply DPU-aware model changes if the Vitis~AI compiler reports CPU fallbacks: \code{SiLU}$\to$\code{ReLU}, split-free \code{C2f}, hardware-friendly \code{C2PSA} attention (\code{Hard-Sigmoid}).
+\item Quantize with the Vitis~AI quantizer, calibrating on the separate training split, and compile to \code{.xmodel} for \code{DPUCZDX8G B4096}.
+\item Implement \code{VartDPUAccelerator(BaseAccelerator)} using VART runners; use \code{infer\_async} for Config~4.
+\item Replace \code{kv260\_dpu} values in \code{hardware\_profiles.json} with measured values.
+\end{enumerate}
+
+\subsection{Raspberry Pi 5 + Hailo-8}
+\begin{enumerate}
+\item Enable PCIe Gen3 (\code{dtparam=pciex1\_gen=3}) and install HailoRT.
+\item Convert ONNX to \code{.hef} with the Hailo Dataflow Compiler using the calibration split.
+\item Implement \code{HailoAccelerator(BaseAccelerator)} on HailoRT async inference.
+\item Replace \code{rpi5\_hailo8} values with measurements and re-run \code{run\_experiments.py}.
+\end{enumerate}
+
+%--------------------------------------------------------------------
+\section{Design Decisions (Summary)}
+
+\begin{table}[H]
+\centering
+\caption{Key decisions (full list in \code{docs/DECISION\_LOG.md}).}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Decision} & \textbf{Rationale} & \textbf{Basis}\\
+\midrule
+Python/VS Code instead of Vivado on laptops & Work focuses on pipeline optimization, not custom RTL; avoids 50+~GB toolchains & Research proposal scope\\
+Dual-layer simulation (live + SimPy) & Live proves concurrency logic on real images; SimPy gives jitter-free repeatable numbers & Pliatsios \& Dossis (2026)\\
+Model both KV260 and RPi5 + Hailo-8 & Compares FPGA and NPU host-plus-accelerator systems & Ghoniya et al.\ (2026)\\
+DPU B4096 (existing IP) & Largest single-core DPU that fits the XCK26; no custom DPU design needed & PG338; Karki et al.\ (2026)\\
+Python 3.11/3.12 & Binary wheel availability & ---\\
+Static PTQ (QDQ, MinMax) & Recovers recall lost by dynamic INT8; stable on specular can rims & Section~3 of \code{quantization\_results.md}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Troubleshooting}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Symptom} & \textbf{Likely cause / fix}\\
+\midrule
+\code{pip install} fails on \code{onnxruntime} / \code{ultralytics} & Python $\ge$ 3.13; use 3.11 or 3.12.\\
+Benchmark FPS noisy on Windows & Timer granularity; the code busy-waits the last 2~ms; close other heavy programs, or use the SimPy results.\\
+Accelerator time exceeds profile with \code{use\_cache=False} & Laptop CPU inference is slower than the calibrated device time; use cached replay for benchmarks.\\
+Frame rejected with no detections & Intended fail-safe behavior of \code{decide()}.\\
+\code{ImportError} when running a pipeline file directly & Run from the repository root, or use \code{python -m pipelines.<module>}.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Known Limitations}
+Timings are literature-calibrated, not board-measured; calibration and validation images coincide in this repository snapshot; the hardware adapters (\code{VartDPUAccelerator}, \code{HailoAccelerator}) are interface definitions awaiting physical-board implementation.
+
+\end{document}
