@@ -29,3 +29,21 @@ benchmarks/results/demo/
 # Local plugin API license notices
 .licenses/
 
+# LaTeX build artifacts (keep .tex, .sty and final .pdf)
+*.aux
+*.log
+*.toc
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+
+# Archives and secrets
+*.zip
+.env
+
+# Python extras
+.ipynb_checkpoints/
+.mypy_cache/
